@@ -1,0 +1,12 @@
+<resources>
+    <string name="option_amount_help">Amount from the notification — tap to select and review before saving.</string>
+    <string name="option_edit_amount">Edit amount</string>
+    <string name="option_done_amount">Done</string>
+    <string name="option_choose_type">Choose income / expense</string>
+    <string name="option_purpose">What is this for?</string>
+    <string name="option_other">Other</string>
+    <string name="option_more">More choices</string>
+    <string name="option_less">Fewer choices</string>
+    <string name="option_category">Category: %1$s · Change</string>
+    <string name="option_note_kept">Note kept: %1$s</string>
+</resources>

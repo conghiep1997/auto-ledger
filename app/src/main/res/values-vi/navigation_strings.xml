@@ -1,0 +1,5 @@
+<resources>
+    <string name="navigation_planning">Kế hoạch</string>
+    <string name="navigation_management">Quản lý</string>
+    <string name="navigation_back">Quay lại</string>
+</resources>

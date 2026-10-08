@@ -1,0 +1,132 @@
+package com.hipeteam.autoledger.ui.ledger
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import com.hipeteam.autoledger.R
+import com.hipeteam.autoledger.i18n.tr
+
+internal enum class LedgerSymbol { HOME, RECEIPT, GRID, PLANNING, SETTINGS, PLUS, EYE, SEARCH, FILTER, LEFT, RIGHT, CLOSE, CHECK, FOOD, BAG, TRANSPORT, HEALTH, WORK, WALLET, BELL }
+
+/** Original vector strokes; decorative icons inherit the accessible label of their control. */
+@Composable
+internal fun LedgerIcon(symbol: LedgerSymbol,modifier: Modifier = Modifier,color: Color = LocalContentColor.current) {
+    Canvas(modifier.size(24.dp).clearAndSetSemantics {}) {
+        withTransform({ scale(size.width/24f,size.height/24f,pivot = Offset.Zero) }) {
+            val stroke = Stroke(1.8f,cap = StrokeCap.Round,join = StrokeJoin.Round)
+            fun line(a: Float,b: Float,c: Float,d: Float) = drawLine(color,Offset(a,b),Offset(c,d),1.8f,StrokeCap.Round)
+            fun box(x: Float,y: Float,w: Float,h: Float) = drawRoundRect(color,Offset(x,y),Size(w,h),androidx.compose.ui.geometry.CornerRadius(2f),style = stroke)
+            when(symbol) {
+                LedgerSymbol.HOME -> {
+                    drawPath(Path().apply { moveTo(3f,10f); lineTo(12f,3f); lineTo(21f,10f) },color,style = stroke)
+                    line(5f,9f,5f,21f); line(5f,21f,19f,21f); line(19f,21f,19f,9f); box(9f,13f,6f,8f)
+                }
+                LedgerSymbol.RECEIPT -> { box(5f,3f,14f,18f); line(8f,8f,16f,8f); line(8f,12f,16f,12f); line(8f,16f,13f,16f) }
+                LedgerSymbol.GRID -> { box(3f,3f,7f,7f); box(14f,3f,7f,7f); box(3f,14f,7f,7f); box(14f,14f,7f,7f) }
+                LedgerSymbol.PLANNING -> { box(3f,5f,18f,16f); line(7f,3f,7f,7f); line(17f,3f,17f,7f); line(3f,10f,21f,10f); line(7f,15f,10f,18f); line(10f,18f,17f,13f) }
+                LedgerSymbol.SETTINGS -> {
+                    drawCircle(color,6f,Offset(12f,12f),style = stroke); drawCircle(color,2f,Offset(12f,12f),style = stroke)
+                    repeat(8) { i -> val a = Math.PI*i/4; line(12f+(kotlin.math.cos(a)*7).toFloat(),12f+(kotlin.math.sin(a)*7).toFloat(),12f+(kotlin.math.cos(a)*9).toFloat(),12f+(kotlin.math.sin(a)*9).toFloat()) }
+                }
+                LedgerSymbol.PLUS -> { line(12f,5f,12f,19f); line(5f,12f,19f,12f) }
+                LedgerSymbol.EYE -> {
+                    drawPath(Path().apply { moveTo(2f,12f); quadraticTo(12f,0f,22f,12f); quadraticTo(12f,24f,2f,12f) },color,style = stroke)
+                    drawCircle(color,3f,Offset(12f,12f),style = stroke)
+                }
+                LedgerSymbol.SEARCH -> { drawCircle(color,6.5f,Offset(10f,10f),style = stroke); line(15f,15f,21f,21f) }
+                LedgerSymbol.FILTER -> { line(3f,5f,21f,5f); line(6f,12f,18f,12f); line(10f,19f,14f,19f) }
+                LedgerSymbol.LEFT -> { line(15f,5f,8f,12f); line(8f,12f,15f,19f) }
+                LedgerSymbol.RIGHT -> { line(9f,5f,16f,12f); line(16f,12f,9f,19f) }
+                LedgerSymbol.CLOSE -> { line(6f,6f,18f,18f); line(6f,18f,18f,6f) }
+                LedgerSymbol.CHECK -> { line(4f,12f,9f,17f); line(9f,17f,20f,6f) }
+                LedgerSymbol.FOOD -> { line(6f,3f,6f,21f); line(3f,3f,3f,8f); line(9f,3f,9f,8f); line(3f,8f,9f,8f); line(18f,3f,18f,21f); drawPath(Path().apply { moveTo(18f,3f); quadraticTo(11f,9f,18f,12f) },color,style = stroke) }
+                LedgerSymbol.BAG -> { box(4f,8f,16f,13f); drawArc(color,180f,180f,false,Offset(8f,2f),Size(8f,12f),style = stroke) }
+                LedgerSymbol.TRANSPORT -> { box(3f,8f,18f,10f); line(5f,8f,7f,3f); line(7f,3f,17f,3f); line(17f,3f,19f,8f); drawCircle(color,2f,Offset(7f,19f),style = stroke); drawCircle(color,2f,Offset(17f,19f),style = stroke) }
+                LedgerSymbol.HEALTH -> { box(3f,4f,18f,16f); line(12f,8f,12f,16f); line(8f,12f,16f,12f) }
+                LedgerSymbol.WORK -> { box(3f,7f,18f,14f); box(8f,3f,8f,4f); line(3f,12f,21f,12f); line(12f,10f,12f,14f) }
+                LedgerSymbol.WALLET -> { box(3f,5f,18f,16f); box(14f,10f,8f,7f); drawCircle(color,1f,Offset(17f,13.5f)) }
+                LedgerSymbol.BELL -> { drawPath(Path().apply { moveTo(5f,17f); lineTo(7f,14f); lineTo(7f,9f); cubicTo(7f,2f,17f,2f,17f,9f); lineTo(17f,14f); lineTo(19f,17f); close() },color,style = stroke); line(10f,21f,14f,21f) }
+            }
+        }
+    }
+}
+
+internal fun categorySymbol(id: String?) = when(id) {
+    "FOOD","GROCERIES" -> LedgerSymbol.FOOD
+    "SHOPPING" -> LedgerSymbol.BAG
+    "TRANSPORT","TRAVEL" -> LedgerSymbol.TRANSPORT
+    "HEALTH" -> LedgerSymbol.HEALTH
+    "SALARY","BUSINESS" -> LedgerSymbol.WORK
+    "BILLS","EDUCATION" -> LedgerSymbol.RECEIPT
+    "HOUSING" -> LedgerSymbol.HOME
+    else -> LedgerSymbol.WALLET
+}
+
+@Composable
+internal fun CategoryAvatar(category: String?,modifier: Modifier = Modifier,incoming: Boolean = false) {
+    val color = if(incoming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    Box(modifier.size(44.dp).background(color.copy(alpha = .10f),RoundedCornerShape(14.dp)),contentAlignment = Alignment.Center) {
+        LedgerIcon(categorySymbol(category),color = color)
+    }
+}
+
+@Composable
+internal fun SegmentedOptions(value: String,options: List<Pair<String,String>>,enabled: Boolean = true,onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,RoundedCornerShape(18.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        options.forEach { (id,label) ->
+            val selected = value == id
+            Surface(Modifier.weight(1f),color = if(selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                shape = RoundedCornerShape(14.dp),shadowElevation = if(selected) 1.dp else 0.dp) {
+                Box(Modifier.heightIn(min = 44.dp).selectable(selected,enabled = enabled,role = Role.RadioButton,onClick = { onSelect(id) })
+                    .padding(horizontal = 4.dp,vertical = 10.dp),contentAlignment = Alignment.Center) {
+                    Text(label,style = MaterialTheme.typography.labelMedium,color = if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LedgerBottomBar(tab: Int,labels: List<String>,onSelect: (Int) -> Unit,onAdd: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface,shadowElevation = 8.dp) {
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                val symbols = listOf(LedgerSymbol.HOME,LedgerSymbol.RECEIPT,LedgerSymbol.PLANNING,LedgerSymbol.SETTINGS)
+                repeat(5) { slot ->
+                    if(slot == 2) Box(Modifier.weight(1f),contentAlignment = Alignment.Center) {
+                        FilledIconButton(onClick = onAdd,modifier = Modifier.size(56.dp).semantics { contentDescription = tr(R.string.manual_add) },shape = CircleShape) {
+                            LedgerIcon(LedgerSymbol.PLUS,Modifier.size(30.dp))
+                        }
+                    } else {
+                        val index = if(slot < 2) slot else slot-1
+                        val color = if(tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(Modifier.weight(1f).heightIn(min = 68.dp).selectable(tab == index,role = Role.Tab,onClick = { onSelect(index) })
+                            .padding(vertical = 8.dp),horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LedgerIcon(symbols[index],color = color)
+                            Text(labels[index],style = MaterialTheme.typography.labelMedium,color = color,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

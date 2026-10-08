@@ -1,0 +1,20 @@
+<resources>
+    <string name="category_groceries">Đi chợ / siêu thị</string>
+    <string name="category_housing">Nhà ở</string>
+    <string name="category_education">Học tập</string>
+    <string name="category_family">Gia đình</string>
+    <string name="category_personal">Chăm sóc cá nhân</string>
+    <string name="category_travel">Du lịch</string>
+    <string name="category_gifts">Quà tặng</string>
+    <string name="category_bonus">Thưởng</string>
+    <string name="category_freelance">Làm thêm / kinh doanh</string>
+    <string name="category_investment">Lãi / đầu tư</string>
+    <string name="option_add_note">Thêm ghi chú (tùy chọn)</string>
+    <string name="option_edit_note">Sửa ghi chú</string>
+    <string name="option_extra_details">Ghi chú, danh mục và thời gian</string>
+    <string name="catalog_help">Danh mục có sẵn giúp ghi nhận nhanh. Chọn nhóm để xem và quản lý.</string>
+    <string name="catalog_other_custom">Khác / tùy chỉnh</string>
+    <plurals name="catalog_active_count">
+        <item quantity="other">%1$d danh mục đang dùng</item>
+    </plurals>
+</resources>

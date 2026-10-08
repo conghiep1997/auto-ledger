@@ -1,0 +1,4 @@
+interface:
+  display_name: "AutoLedger Verify"
+  short_description: "Run focused AutoLedger checks with concise evidence"
+  default_prompt: "Use $autoledger-verify to choose and run the checks needed for this AutoLedger change, returning concise evidence."

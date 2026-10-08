@@ -1,0 +1,27 @@
+<resources>
+    <string name="manual_add">Add income / expense</string>
+    <string name="manual_save">Save transaction</string>
+    <string name="manual_note">Note (optional)</string>
+    <string name="manual_change_time">Source / date / time</string>
+    <string name="manual_time_error">Invalid date or time in the reporting time zone.</string>
+    <string name="manual_source">Manual entry</string>
+    <string name="manual_origin">Transaction entered by you</string>
+    <string name="manual_empty_help">Add your first transaction or set up a source for automatic capture.</string>
+    <string name="amounts_show">Show amounts</string>
+    <string name="amounts_hide">Hide amounts</string>
+    <string name="report_day">Day</string>
+    <string name="report_week">Week</string>
+    <string name="report_month">Month</string>
+    <string name="report_year">Year</string>
+    <string name="report_custom">Custom</string>
+    <string name="report_previous">‹ Previous</string>
+    <string name="report_next">Next ›</string>
+    <string name="history_selected_period">View transactions for this period</string>
+    <string name="export_selected_period">Export this period to CSV</string>
+    <string name="accounts_title">Sources / accounts</string>
+    <string name="accounts_help">Accounts are grouped from recorded transactions. Tap to view their history. Amount changes are cash flow, not account balances.</string>
+    <string name="accounts_empty">No recorded accounts yet. You can name a cash source when adding a transaction.</string>
+    <string name="account_unspecified">Unspecified account</string>
+    <string name="account_transaction_count">%1$s transactions · View history</string>
+    <string name="manual_account">Source name (optional)</string>
+</resources>

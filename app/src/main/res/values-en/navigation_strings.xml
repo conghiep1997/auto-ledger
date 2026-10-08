@@ -1,0 +1,5 @@
+<resources>
+    <string name="navigation_planning">Plans</string>
+    <string name="navigation_management">Manage</string>
+    <string name="navigation_back">Back</string>
+</resources>

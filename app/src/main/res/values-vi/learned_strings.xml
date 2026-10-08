@@ -1,0 +1,27 @@
+<resources>
+    <string name="manual_add">Thêm thu chi</string>
+    <string name="manual_save">Lưu giao dịch</string>
+    <string name="manual_note">Ghi chú (không bắt buộc)</string>
+    <string name="manual_change_time">Nguồn tiền / ngày giờ</string>
+    <string name="manual_time_error">Ngày hoặc giờ không hợp lệ trong múi giờ báo cáo.</string>
+    <string name="manual_source">Nhập tay</string>
+    <string name="manual_origin">Giao dịch do bạn nhập</string>
+    <string name="manual_empty_help">Thêm khoản thu chi đầu tiên hoặc thiết lập nguồn để tự động ghi nhận.</string>
+    <string name="amounts_show">Hiện số tiền</string>
+    <string name="amounts_hide">Ẩn số tiền</string>
+    <string name="report_day">Ngày</string>
+    <string name="report_week">Tuần</string>
+    <string name="report_month">Tháng</string>
+    <string name="report_year">Năm</string>
+    <string name="report_custom">Tùy chọn</string>
+    <string name="report_previous">‹ Trước</string>
+    <string name="report_next">Sau ›</string>
+    <string name="history_selected_period">Xem giao dịch trong kỳ</string>
+    <string name="export_selected_period">Xuất CSV kỳ này</string>
+    <string name="accounts_title">Nguồn tiền / tài khoản</string>
+    <string name="accounts_help">Tài khoản được nhóm từ giao dịch đã ghi nhận. Chạm để xem lịch sử. Biến động thu chi là dòng tiền, không phải số dư tài khoản.</string>
+    <string name="accounts_empty">Chưa có tài khoản được ghi nhận. Bạn có thể đặt tên nguồn tiền mặt khi thêm giao dịch.</string>
+    <string name="account_unspecified">Chưa xác định tài khoản</string>
+    <string name="account_transaction_count">%1$s giao dịch · Xem lịch sử</string>
+    <string name="manual_account">Tên nguồn tiền (không bắt buộc)</string>
+</resources>

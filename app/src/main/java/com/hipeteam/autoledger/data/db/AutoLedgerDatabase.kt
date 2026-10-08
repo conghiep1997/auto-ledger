@@ -1,0 +1,241 @@
+package com.hipeteam.autoledger.data.db
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+import com.hipeteam.autoledger.transaction.model.TransactionSummary
+import com.hipeteam.autoledger.transaction.model.TypeTotal
+
+@Dao
+interface LedgerDao {
+    @RawQuery(observedEntities = [TransactionEntity::class,TransferLink::class])
+    fun reportSeries(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<List<com.hipeteam.autoledger.data.repository.BucketTotal>>
+    @Query("SELECT source,NULLIF(accountIdentifier,'') AS accountIdentifier,COUNT(*) AS count FROM transactions GROUP BY source,NULLIF(accountIdentifier,'') ORDER BY source,accountIdentifier LIMIT 200")
+    fun observeAccounts(): Flow<List<AccountOverview>>
+    @Query("""SELECT COUNT(*) AS `stored`,
+        COALESCE(SUM(CASE WHEN reviewState='OPEN' AND parseStatus IN ('PENDING','RETRYABLE_ERROR') AND attempts<3 THEN 1 ELSE 0 END),0) AS pending,
+        COALESCE(SUM(CASE WHEN reviewState='OPEN' AND parseStatus='RETRYABLE_ERROR' THEN 1 ELSE 0 END),0) AS failed,
+        COALESCE(SUM(CASE WHEN reviewState='OPEN' AND parseStatus!='PARSED' THEN 1 ELSE 0 END),0) AS review,
+        MAX(receivedAt) AS lastReceivedAt FROM raw_notifications""")
+    fun captureHealth(): Flow<CaptureHealth>
+    @Query("""SELECT id,packageName,source,postTime,substr(title,1,200) AS title,
+        substr(COALESCE(NULLIF(text,''),NULLIF(bigText,''),rawText),1,500) AS preview,
+        parseStatus,substr(reason,1,200) AS reason,groupSummary FROM raw_notifications
+        WHERE (:state IS NULL OR (reviewState = :state AND parseStatus != 'PARSED'))
+        AND (:packageName IS NULL OR (source = 'MOMO' AND packageName = :packageName))
+        ORDER BY receivedAt DESC,id DESC LIMIT :limit OFFSET :offset""")
+    fun rawPreviews(state: String?,packageName: String?,limit: Int,offset: Int): Flow<List<RawNotificationPreview>>
+    @Query("""SELECT r.* FROM raw_notifications r
+        WHERE r.reviewState = :state AND r.parseStatus != 'PARSED'
+        ORDER BY r.receivedAt DESC,r.id DESC LIMIT 50 OFFSET :offset""")
+    fun reviewNotifications(state: String, offset: Int): Flow<List<RawNotificationEntity>>
+    @Query("""SELECT COUNT(*) FROM raw_notifications r WHERE r.reviewState = 'OPEN' AND r.parseStatus != 'PARSED'
+        """)
+    fun reviewCount(): Flow<Int>
+    @Query("SELECT * FROM transactions WHERE entryOrigin = 'MANUAL' AND manualEventIdentity = :identity LIMIT 1")
+    suspend fun manualEvent(identity: String): TransactionEntity?
+    suspend fun manualLineage(packageName: String, notificationKey: String, postTime: Long): TransactionEntity? =
+        manualEvent(com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint.hash(packageName,notificationKey,postTime.toString()))
+    @Query("SELECT * FROM raw_notifications WHERE packageName = :packageName AND length(rawText) <= 4096 ORDER BY id DESC LIMIT 50")
+    suspend fun templateSamples(packageName: String): List<RawNotificationEntity>
+    @Query("SELECT * FROM budgets ORDER BY categoryId") fun budgets(): Flow<List<BudgetEntity>>
+    @Query("SELECT COUNT(*) FROM budgets") suspend fun budgetCount(): Int
+    @Query("SELECT * FROM budgets WHERE categoryId=:id") suspend fun budget(id: String): BudgetEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveBudget(value: BudgetEntity)
+    @Query("DELETE FROM budgets WHERE categoryId=:id") suspend fun removeBudget(id: String)
+    @Query("SELECT * FROM recurring_entries ORDER BY nextDate,id") fun recurringEntries(): Flow<List<RecurringEntryEntity>>
+    @Query("SELECT COUNT(*) FROM recurring_entries") suspend fun recurringCount(): Int
+    @Query("SELECT * FROM recurring_entries WHERE id=:id") suspend fun recurringEntry(id: String): RecurringEntryEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRecurring(value: RecurringEntryEntity)
+    @Query("DELETE FROM recurring_entries WHERE id=:id") suspend fun removeRecurring(id: String)
+    @Query("DELETE FROM budgets") suspend fun clearBudgets()
+    @Query("DELETE FROM recurring_entries") suspend fun clearRecurring()
+    @Insert suspend fun addPendingLearn(value: PendingLearnEntity)
+    @Query("SELECT * FROM pending_learn ORDER BY id LIMIT 20") suspend fun pendingLearn(): List<PendingLearnEntity>
+    @Query("DELETE FROM pending_learn WHERE id=:id") suspend fun finishLearn(id: Long)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun seedCategories(values: List<CategoryEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveCategory(value: CategoryEntity)
+    @Query("SELECT * FROM categories ORDER BY isDefault DESC, name") fun observeCategories(): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories WHERE id = :id") suspend fun category(id: String): CategoryEntity?
+    @Query("SELECT id FROM categories WHERE enabled = 1") suspend fun enabledCategoryIds(): List<String>
+    @Query("SELECT id FROM categories WHERE enabled = 0") suspend fun hiddenCategoryIds(): List<String>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveRule(value: CategoryRuleEntity): Long
+    @Query("SELECT * FROM category_rules ORDER BY priority DESC, id ASC") fun observeRules(): Flow<List<CategoryRuleEntity>>
+    @Query("SELECT category_rules.* FROM category_rules INNER JOIN categories ON categories.id = category_rules.categoryId WHERE category_rules.enabled = 1 AND categories.enabled = 1 ORDER BY priority DESC, category_rules.id ASC") suspend fun enabledRules(): List<CategoryRuleEntity>
+    @Query("DELETE FROM category_rules WHERE id = :id") suspend fun deleteRule(id: Long)
+    @Query("SELECT * FROM transaction_raw_links WHERE transactionId = :id LIMIT 100") suspend fun evidence(id: Long): List<TransactionRawLink>
+    @Query("SELECT r.* FROM raw_notifications r JOIN transaction_raw_links l ON l.rawId = r.id WHERE l.transactionId = :id ORDER BY r.id DESC LIMIT 100")
+    suspend fun evidenceRecords(id: Long): List<RawNotificationEntity>
+    @Query("SELECT MAX(id) FROM transactions") suspend fun maxTransactionId(): Long?
+    @Query("SELECT id,source,description,parsedCategory,category,COALESCE(typeOverride,parsedType) AS type FROM transactions WHERE id > :after AND id <= :through ORDER BY id LIMIT 500")
+    suspend fun ruleBatch(after: Long, through: Long): List<RuleTarget>
+    @Query("UPDATE transactions SET category = :category, updatedAt = :now WHERE id = :id AND category IS NOT :category") suspend fun updateDerivedCategory(id: Long, category: String?, now: Long)
+    @Query("""
+        SELECT t.id,t.source,t.accountType,t.accountIdentifier,t.transactionTime,t.direction,t.amount,t.currency,
+        COALESCE(t.descriptionOverride,t.description) AS description,t.transactionId,NULLIF(COALESCE(t.categoryOverride,t.category),'') AS category,t.status,l.kind AS relationKind,
+        CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END AS type
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE t.id > :after AND t.id <= :through AND t.transactionTime >= :start AND t.transactionTime < :end ORDER BY t.id LIMIT 500
+    """) suspend fun exportBatch(after: Long, through: Long, start: Long, end: Long): List<TransactionSummary>
+    @Query("DELETE FROM transactions") suspend fun clearTransactions()
+    @Query("DELETE FROM raw_notifications") suspend fun clearRaw()
+    @Query("DELETE FROM category_rules") suspend fun clearRules()
+    @Query("DELETE FROM categories") suspend fun clearCategories()
+    @Query("SELECT id FROM raw_notifications WHERE receivedAt < :before AND id <= :through ORDER BY id LIMIT 100")
+    suspend fun expiredRawBatch(before: Long, through: Long): List<Long>
+    @Query("SELECT DISTINCT transactionId FROM transaction_raw_links WHERE rawId IN (:ids)")
+    suspend fun transactionsWithEvidence(ids: List<Long>): List<Long>
+    @Query("DELETE FROM raw_notifications WHERE id IN (:ids)") suspend fun deleteRawBatch(ids: List<Long>)
+    @Query("""UPDATE transactions SET rawText = COALESCE((SELECT r.rawText FROM raw_notifications r
+        INNER JOIN transaction_raw_links l ON l.rawId = r.id
+        WHERE l.transactionId = transactions.id ORDER BY r.id DESC LIMIT 1),'')
+        WHERE id IN (:ids)""") suspend fun refreshEvidenceText(ids: List<Long>)
+    @Query("""
+        SELECT CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride, t.parsedType) END AS type, SUM(t.amount) AS total
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE t.status = 'ACTIVE' AND t.transactionTime >= :start AND t.transactionTime < :end
+        AND CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END IN ('INCOME','EXPENSE','REFUND') GROUP BY type
+    """) fun monthTotals(start: Long, end: Long): Flow<List<TypeTotal>>
+    @Query("""
+        SELECT NULLIF(COALESCE(t.categoryOverride,t.category),'') AS category,
+        CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END AS type, SUM(t.amount) AS total
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE t.status = 'ACTIVE' AND t.transactionTime >= :start AND t.transactionTime < :end
+        AND CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END IN ('INCOME','EXPENSE','REFUND')
+        GROUP BY category,type
+    """) fun monthlyBreakdown(start: Long,end: Long): Flow<List<CategoryTotal>>
+    @Query("""
+        SELECT NULLIF(COALESCE(t.categoryOverride, t.category), '') AS category,
+        CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride, t.parsedType) END AS type, SUM(t.amount) AS total
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE t.status = 'ACTIVE' AND t.transactionTime >= :start AND t.transactionTime < :end
+        AND CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride, t.parsedType) END IN ('EXPENSE','REFUND')
+        GROUP BY category, type
+    """) fun monthCategories(start: Long, end: Long): Flow<List<CategoryTotal>>
+    @Query("""
+        SELECT t.id, t.source, t.accountType, t.accountIdentifier, t.transactionTime, t.direction, t.amount, t.currency,
+        COALESCE(t.descriptionOverride,t.description) AS description, t.transactionId,
+        NULLIF(COALESCE(t.categoryOverride,t.category),'') AS category, t.status, l.kind AS relationKind,
+        CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END AS type
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE (:source = '' OR t.source = :source)
+        AND (:account = '' OR t.source || '|' || COALESCE(t.accountIdentifier,'') = :account)
+        AND (:type = '' OR CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END = :type)
+        AND (:category = '' OR (:category = '__UNCATEGORIZED__' AND COALESCE(t.categoryOverride,t.category,'') = '') OR COALESCE(t.categoryOverride,t.category,'') = :category)
+        AND (:status = '' OR t.status = :status)
+        AND t.transactionTime >= :start AND t.transactionTime < :end
+        AND (:search = '' OR instr(lower(COALESCE(t.descriptionOverride,t.description,'')),lower(:search)) > 0)
+        ORDER BY t.transactionTime DESC, t.id DESC LIMIT :limit OFFSET :offset
+    """) fun history(source: String, type: String, category: String, status: String, start: Long, end: Long,
+        search: String, limit: Int, offset: Int, account: String = ""): Flow<List<TransactionSummary>>
+    @Query("""SELECT t.id,t.source,t.amount,t.transactionTime,
+        COALESCE(t.descriptionOverride,t.description) AS description,t.accountIdentifier FROM transactions t
+        WHERE t.status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM transfer_links l WHERE l.transactionId = t.id)
+        AND ((:first = 0 AND t.direction = 'DEBIT') OR (:first != 0 AND t.direction = 'CREDIT'
+            AND t.amount = (SELECT amount FROM transactions WHERE id = :first)
+            AND t.currency = (SELECT currency FROM transactions WHERE id = :first)
+            AND EXISTS (SELECT 1 FROM transactions outgoing WHERE outgoing.id = :first
+                AND outgoing.status = 'ACTIVE' AND outgoing.direction = 'DEBIT'
+                AND NOT EXISTS (SELECT 1 FROM transfer_links linked WHERE linked.transactionId = outgoing.id))))
+        ORDER BY t.transactionTime DESC,t.id DESC LIMIT 30 OFFSET :offset""")
+    fun transferChoices(first: Long,offset: Int): Flow<List<TransferChoice>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertRaw(raw: RawNotificationEntity): Long
+    @Query("SELECT * FROM raw_notifications WHERE deliveryIdentity = :identity") suspend fun rawByIdentity(identity: String): RawNotificationEntity?
+    @Query("SELECT id FROM raw_notifications WHERE deliveryIdentity = :identity") suspend fun rawIdByIdentity(identity: String): Long?
+    @Query("SELECT * FROM raw_notifications WHERE id = :id") suspend fun raw(id: Long): RawNotificationEntity?
+    @Update suspend fun updateRaw(raw: RawNotificationEntity)
+    @Query("SELECT * FROM raw_notifications WHERE reviewState = 'OPEN' AND parseStatus IN ('PENDING','RETRYABLE_ERROR') AND attempts < 3 ORDER BY id LIMIT 50") suspend fun pending(): List<RawNotificationEntity>
+    @Query("SELECT * FROM raw_notifications ORDER BY receivedAt DESC, id DESC LIMIT 100") fun observeRaw(): Flow<List<RawNotificationEntity>>
+    @Query("SELECT * FROM raw_notifications WHERE source = 'MOMO' AND packageName = :packageName ORDER BY postTime DESC, id DESC LIMIT 100")
+    fun observeMoMoSamples(packageName: String): Flow<List<RawNotificationEntity>>
+    @Insert suspend fun insertTransaction(t: TransactionEntity): Long
+    @Update suspend fun updateTransaction(t: TransactionEntity)
+    @Query("SELECT * FROM transactions WHERE identity = :identity") suspend fun byIdentity(identity: String): TransactionEntity?
+    @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: Long): TransactionEntity?
+    @Query("""
+        SELECT t.id, t.source, t.accountType, t.accountIdentifier, t.transactionTime,
+               t.direction, t.amount, t.currency, COALESCE(t.descriptionOverride, t.description) AS description,
+               t.transactionId, COALESCE(t.categoryOverride, t.category) AS category, t.status, l.kind AS relationKind,
+               CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER'
+                    ELSE COALESCE(t.typeOverride, t.parsedType) END AS type
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        ORDER BY t.transactionTime DESC, t.id DESC LIMIT :limit
+    """) fun observeTransactions(limit: Int): Flow<List<TransactionSummary>>
+    @Query("""
+        SELECT CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER'
+                    ELSE COALESCE(t.typeOverride, t.parsedType) END AS type, SUM(t.amount) AS total
+        FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
+        WHERE t.status = 'ACTIVE' AND CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END IN ('INCOME','EXPENSE','REFUND') GROUP BY type
+    """) fun observeTotals(): Flow<List<TypeTotal>>
+    @Query("SELECT MAX(id) FROM raw_notifications") suspend fun maxRawId(): Long?
+    @Query("""SELECT * FROM raw_notifications WHERE id > :after AND id <= :through
+        AND reviewState = 'OPEN' AND (:source IS NULL OR source = :source) AND (:status IS NULL OR parseStatus = :status)
+        AND (:version IS NULL OR COALESCE(parserVersion,0) < :version) ORDER BY id LIMIT 50""")
+    suspend fun reprocessBatch(after: Long, through: Long, source: String?, status: String?, version: Int?): List<RawNotificationEntity>
+    @Query("""SELECT COUNT(*) FROM raw_notifications WHERE id <= :through
+        AND reviewState = 'OPEN' AND (:source IS NULL OR source = :source) AND (:status IS NULL OR parseStatus = :status)
+        AND (:version IS NULL OR COALESCE(parserVersion,0) < :version)""")
+    suspend fun reprocessCount(through: Long, source: String?, status: String?, version: Int?): Int
+    @Query("""SELECT raw_notifications.rawText FROM raw_notifications
+        INNER JOIN transaction_raw_links ON raw_notifications.id = transaction_raw_links.rawId
+        WHERE transaction_raw_links.transactionId = :transactionId ORDER BY raw_notifications.id DESC LIMIT 1""")
+    suspend fun latestRawText(transactionId: Long): String?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun linkRaw(link: TransactionRawLink)
+    @Query("SELECT transactions.* FROM transactions INNER JOIN transaction_raw_links ON transactions.id = transaction_raw_links.transactionId WHERE rawId = :rawId") suspend fun linkedTransaction(rawId: Long): TransactionEntity?
+    @Insert suspend fun linkTransfer(link: TransferLink)
+    @Query("SELECT * FROM transfer_links") fun observeLinks(): Flow<List<TransferLink>>
+    @Query("SELECT * FROM transfer_links WHERE transactionId = :id") suspend fun membership(id: Long): TransferLink?
+    @Query("SELECT * FROM transfer_links WHERE pairId = :pair") suspend fun pair(pair: String): List<TransferLink>
+    @Query("DELETE FROM transfer_links WHERE pairId = :pair") suspend fun unlink(pair: String)
+    @Query("DELETE FROM raw_notifications WHERE id = :id") suspend fun deleteRaw(id: Long)
+}
+
+@Database(entities = [RawNotificationEntity::class, TransactionEntity::class, TransactionRawLink::class, TransferLink::class, CategoryEntity::class, CategoryRuleEntity::class, BudgetEntity::class, RecurringEntryEntity::class, PendingLearnEntity::class], version = 5, exportSchema = true)
+abstract class AutoLedgerDatabase : RoomDatabase() {
+    abstract fun ledgerDao(): LedgerDao
+    companion object {
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS budgets (categoryId TEXT NOT NULL PRIMARY KEY, amount INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS recurring_entries (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, amount INTEGER NOT NULL, categoryId TEXT NOT NULL, accountName TEXT NOT NULL, nextDate TEXT NOT NULL, period TEXT NOT NULL, anchorDay INTEGER NOT NULL, anchorMonth INTEGER NOT NULL, enabled INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS pending_learn (id INTEGER NOT NULL PRIMARY KEY, sourceJson TEXT NOT NULL, FOREIGN KEY(id) REFERENCES transactions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_raw_notifications_packageName_id ON raw_notifications(packageName,id)")
+            }
+        }
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN manualEventIdentity TEXT")
+                db.query("""SELECT t.id,r.packageName,r.notificationKey,r.postTime FROM transactions t
+                    JOIN transaction_raw_links l ON l.transactionId=t.id JOIN raw_notifications r ON r.id=l.rawId
+                    WHERE t.entryOrigin='MANUAL' ORDER BY t.id,r.id""").use { cursor ->
+                    val assigned = mutableSetOf<Long>()
+                    val identities = mutableSetOf<String>()
+                    while(cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        val identity = com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint.hash(cursor.getString(1),cursor.getString(2),cursor.getLong(3).toString())
+                        if(id !in assigned && identities.add(identity)) {
+                            db.execSQL("UPDATE transactions SET manualEventIdentity=? WHERE id=?",arrayOf<Any>(identity,id))
+                            assigned.add(id)
+                        }
+                    }
+                }
+                db.execSQL("CREATE UNIQUE INDEX index_transactions_manualEventIdentity ON transactions(manualEventIdentity)")
+            }
+        }
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE raw_notifications ADD COLUMN reviewState TEXT NOT NULL DEFAULT 'OPEN'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_raw_notifications_reviewState_parseStatus ON raw_notifications(reviewState,parseStatus)")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN entryOrigin TEXT NOT NULL DEFAULT 'PARSER'")
+            }
+        }
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN parsedCategory TEXT")
+                db.execSQL("UPDATE transactions SET parsedCategory = category")
+                db.execSQL("CREATE TABLE IF NOT EXISTS categories (id TEXT NOT NULL, name TEXT NOT NULL, isDefault INTEGER NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS category_rules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, categoryId TEXT NOT NULL, pattern TEXT NOT NULL, operator TEXT NOT NULL, source TEXT, priority INTEGER NOT NULL, enabled INTEGER NOT NULL)")
+                DefaultCategories.values.forEach { db.execSQL("INSERT OR IGNORE INTO categories (id,name,isDefault,enabled) VALUES (?,?,1,1)", arrayOf(it.id,it.name)) }
+            }
+        }
+    }
+}

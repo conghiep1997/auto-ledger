@@ -1,0 +1,9 @@
+<resources>
+    <string name="learning_confirm_and_learn">Confirm and learn template</string>
+    <string name="learning_variable_fields">Allow labelled fields to change</string>
+    <string name="learning_variable_help">Sender, recipient, merchant, account and description values after : or = may change. Separate fields with a newline, ; or |. Amount and direction remain checked.</string>
+    <string name="learning_preview">Preview before saving</string>
+    <string name="learning_preview_help">Results for up to 50 recent notifications from this app. Preview only; no transactions are recorded. Unmatched notifications still need review.</string>
+    <string name="learning_preview_empty">No saved notifications yet. The current sample passed validation; verify future notifications.</string>
+    <string name="learning_preview_review">Unrecognized — needs review</string>
+</resources>

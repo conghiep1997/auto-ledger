@@ -1,0 +1,388 @@
+package com.hipeteam.autoledger.ui.ledger
+
+import com.hipeteam.autoledger.R
+import com.hipeteam.autoledger.i18n.tr
+import com.hipeteam.autoledger.i18n.categoryLabel
+
+import androidx.core.net.toUri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hipeteam.autoledger.data.db.*
+import com.hipeteam.autoledger.data.repository.HistoryFilter
+import com.hipeteam.autoledger.transaction.model.TransactionSummary
+import com.hipeteam.autoledger.transaction.transfer.*
+import com.hipeteam.autoledger.ui.transactions.*
+import java.time.*
+import java.time.format.DateTimeFormatter
+
+@Composable
+internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasAccess: () -> Boolean, openAccess: () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var reviewInbox by rememberSaveable { mutableStateOf(false) }
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val canCancel by vm.canCancel.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val captureMessage by capture.message.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var backupUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        backupUri = uri?.toString()
+    }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    var exportAll by rememberSaveable { mutableStateOf(false) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.export({ context.contentResolver.openOutputStream(uri) },exportAll)
+    }
+    BackHandler(enabled = tab != 0 || reviewInbox) {
+        if(reviewInbox) reviewInbox = false else { tab = 0; settingsPage = SettingsPage.MAIN }
+    }
+    val tabs = listOf(tr(R.string.ui_tong_quan), tr(R.string.ui_giao_dich_more), tr(R.string.navigation_planning), tr(R.string.ui_cai_at))
+    Scaffold(bottomBar = {
+        Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = 960.dp)) { LedgerBottomBar(tab,tabs,onSelect = {
+                if(it == 2 && tab != 2) vm.choosePeriod(ReportPeriod.MONTH)
+                if(it != tab) settingsPage = SettingsPage.MAIN
+                tab = it; reviewInbox = false
+            },onAdd = { adding = true }) }
+        }
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding),horizontalAlignment = Alignment.CenterHorizontally) {
+          Column(Modifier.widthIn(max = 1200.dp).fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp,vertical = 16.dp),verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("AUTOLEDGER",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary)
+                    Text(tr(when {
+                        reviewInbox -> R.string.visual_review_action
+                        tab == 0 -> R.string.visual_dashboard_title
+                        tab == 1 -> R.string.ui_lich_su_giao_dich
+                        tab == 2 -> R.string.planning_title
+                        settingsPage == SettingsPage.CATALOG -> R.string.ui_danh_muc_quy_tac
+                        settingsPage == SettingsPage.ACCOUNTS -> R.string.accounts_title
+                        settingsPage == SettingsPage.HEALTH -> R.string.health_title
+                        settingsPage == SettingsPage.SOURCES -> R.string.ui_thiet_lap_nguon_xem_mau
+                        else -> R.string.ui_cai_at
+                    }),modifier = Modifier.testTag("screen-title"),style = MaterialTheme.typography.headlineSmall)
+                }
+                IconButton(onClick = { tab = 1; settingsPage = SettingsPage.MAIN; reviewInbox = true; capture.showDismissed(false) },
+                    modifier = Modifier.semantics { contentDescription = tr(R.string.visual_review_action) }) {
+                    LedgerIcon(LedgerSymbol.BELL)
+                }
+            }
+            if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(canCancel) TextButton(onClick = vm::cancel) { Text(tr(R.string.ui_dung_tac_vu)) }
+            }
+            (message ?: captureMessage)?.let { text ->
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(text),Modifier.weight(1f),style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { vm.dismissMessage(); capture.dismissMessage() }) { Text(tr(R.string.ui_ong)) }
+                }
+            }
+            when(tab) {
+                0 -> Dashboard(vm,capture,onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onSetup = { settingsPage = SettingsPage.SOURCES; tab = 3 },onHistory = { tab = 1 },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) },onExport = {
+                    exportAll = false; export.launch("AutoLedger-${vm.month.value}.csv")
+                })
+                1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false) { reviewInbox = false }
+                     else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) })
+                2 -> PlanningScreen(vm) { tab = 0 }
+                else -> SettingsScreen(vm,capture,hasAccess,openAccess,page = settingsPage,onPageChange = { settingsPage = it },onBackup = { backupExport.launch("AutoLedger-${java.time.LocalDate.now()}.albk") },onRestore = { backupImport.launch(arrayOf("application/octet-stream","application/*")) }) {
+                    exportAll = true; export.launch("AutoLedger-all.csv")
+                }
+            }
+        }
+    }
+    }
+    if(adding) ManualEntryDialog(vm) { adding = false }
+    backupUri?.let { destination -> BackupPasswordDialog(false,onDismiss = { backupUri = null }) { password ->
+        backupUri = null
+        vm.createBackup({ context.contentResolver.openOutputStream(destination.toUri()) },password)
+    } }
+    restoreUri?.let { uri -> BackupPasswordDialog(true,onDismiss = { restoreUri = null }) { password ->
+        restoreUri = null; vm.restoreBackup({ context.contentResolver.openInputStream(uri) },password)
+    } }
+    val detail by vm.detail.collectAsStateWithLifecycle()
+    detail?.let { TransactionEditor(it,vm) }
+    val review by capture.review.collectAsStateWithLifecycle()
+    val learningSources by capture.extendedSources.collectAsStateWithLifecycle()
+    var learningEntry by remember { mutableStateOf<com.hipeteam.autoledger.data.repository.ManualEntry?>(null) }
+    LaunchedEffect(review?.raw?.id) { learningEntry = null }
+    review?.let { selected ->
+        val categories by vm.categories.collectAsStateWithLifecycle()
+        val zone by vm.zone.collectAsStateWithLifecycle()
+        val reviewBusy by capture.busy.collectAsStateWithLifecycle()
+        val error by capture.reviewError.collectAsStateWithLifecycle()
+        val recent by capture.transactions.collectAsStateWithLifecycle()
+        ManualNotificationDialog(selected,categories,zone,reviewBusy,error,capture::closeReview,
+            onSave = { capture.confirmNotification(selected.raw.id,it) },
+            onDismiss = { capture.dismissNotification(selected.raw.id,it) },
+            onOpenRelated = { capture.closeReview(); vm.open(it) },onAcceptRelated = { capture.acknowledgeReview(selected.raw.id) },
+            recentIds = recent.filter { it.type == "EXPENSE" && it.status == "ACTIVE" }.mapNotNull { it.category?.takeIf(String::isNotBlank) }.distinct(),
+            initialDraft = capture.reviewDraft,onDraftChange = capture::saveReviewDraft,
+            onLearn = if(learningSources.any { it.packageName == selected.raw.packageName }) ({ entry -> learningEntry = entry }) else null)
+        learningEntry?.let { entry ->
+            com.hipeteam.autoledger.ui.transactions.ExtendedSourceDialog(capture,
+                learningSources.firstOrNull { it.packageName == selected.raw.packageName },emptyList(),
+                initialPackage = selected.raw.packageName,initialSample = selected.raw.rawText,initialAmount = entry.amount,initialType = entry.type,
+                onConfirmLearn = { source -> capture.confirmAndLearn(selected.raw.id,entry,source) }) { learningEntry = null }
+        }
+    }
+}
+
+@Composable
+private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,onChartHistory: (com.hipeteam.autoledger.data.repository.TimeBucket,String) -> Unit,onAdd: () -> Unit,onSetup: () -> Unit,onHistory: () -> Unit,onMonthHistory: () -> Unit,onReview: () -> Unit,onExport: () -> Unit) {
+    val chartState by vm.chartReadState.collectAsStateWithLifecycle()
+    val report by vm.report.collectAsStateWithLifecycle()
+    val range by vm.range.collectAsStateWithLifecycle()
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
+    val zone by vm.zone.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val sources by capture.sources.collectAsStateWithLifecycle()
+    val extendedSources by capture.extendedSources.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val recentState by capture.transactionReadState.collectAsStateWithLifecycle()
+    val recent = recentState.values
+    val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
+    LazyColumn(Modifier.fillMaxSize().testTag("dashboard").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { ReportPeriodControls(vm,range,zone) }
+        item { DashboardSummary(report.totals,hidden) { vm.setAmountsHidden(!hidden) } }
+        item {
+            OutlinedButton(onClick = onMonthHistory,modifier = Modifier.fillMaxWidth()) {
+                Text(tr(if(range.period == ReportPeriod.MONTH) R.string.history_selected_month else R.string.history_selected_period))
+            }
+        }
+        if(reviewCount > 0) item {
+            Card(onClick = onReview,modifier = Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.notifications_to_review,reviewCount),style = MaterialTheme.typography.titleMedium)
+                    Text(tr(R.string.ui_chon_thu_chi_so_tien_va_muc),style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if(report.error || recentState.status == CatalogReadStatus.ERROR) item {
+            Text(tr(if(report.error) R.string.ui_khong_tinh_uoc_tong_kiem_tra_du else R.string.ui_khong_oc_uoc_lich_su_giao_dich),color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { vm.retryData(); capture.retryReads() }) { Text(tr(R.string.retry_action)) }
+        }
+        if (sources.values.none { it.isNotBlank() } && extendedSources.none { it.enabled }) item {
+            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.padding(16.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr(R.string.ui_bat_au_ghi_nhan),style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.ui_bat_nguon_thong_bao_tai_chinh),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FilledTonalButton(onClick = onSetup) { Text(tr(R.string.ui_thiet_lap_nguon),style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+        }
+        if (!report.error && !hidden) {
+            item {
+                if(chartState.status == CatalogReadStatus.ERROR) CatalogReadError(vm::retryData)
+                else if(chartState.status == CatalogReadStatus.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else key(range,zone) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                        if(maxWidth >= 840.dp && !largeText) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Box(Modifier.weight(1f)) { TrendChart(chartState.values,zone,range.period,false,onChartHistory) }
+                            Box(Modifier.weight(1f)) { TrendChart(chartState.values,zone,range.period,true,onChartHistory) }
+                        } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            TrendChart(chartState.values,zone,range.period,false,onChartHistory)
+                            TrendChart(chartState.values,zone,range.period,true,onChartHistory)
+                        }
+                    }
+                }
+            }
+            item { key(range,zone) { CategoryChart(report.categories,categories,report.totals) } }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(R.string.ui_giao_dich_gan_ay),Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onHistory) { Text(tr(R.string.ui_xem_tat_ca)) }
+            }
+        }
+        items(if(hidden) emptyList() else recent.take(5),key = { it.id }) { t -> TransactionRow(t,categories,zone,extendedSources) { vm.open(t.id) } }
+        if(recent.isEmpty() && recentState.status == CatalogReadStatus.READY) item { EmptyState(tr(R.string.ui_chua_co_giao_dich), tr(R.string.manual_empty_help),tr(R.string.manual_add),onAdd) }
+        item {
+            OutlinedButton(onClick = onExport,enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(if(range.period == ReportPeriod.MONTH) R.string.ui_xuat_csv_thang_nay else R.string.export_selected_period)) }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity>,zone: String,extended: List<com.hipeteam.autoledger.source.ExtendedSource>,onClick: () -> Unit) {
+    val datePattern = tr(R.string.history_date_pattern)
+    val formatter = remember(zone,datePattern) { DateTimeFormatter.ofPattern(datePattern,com.hipeteam.autoledger.i18n.AppText.locale()).withZone(ZoneId.of(zone)) }
+    val category = categories.find { it.id == t.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai)
+    val incoming = t.type in listOf("INCOME","REFUND")
+    val displaySource = extended.firstOrNull { t.source == "GENERIC" && it.packageName == t.accountIdentifier }?.label
+        ?: if(t.source == "UNKNOWN") tr(R.string.manual_source) else sourceLabel(t.source)
+    Card(onClick = onClick,modifier = Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.padding(16.dp),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.Top) {
+            CategoryAvatar(t.category,incoming = incoming)
+            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.Top,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(category,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                    Text((if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount),
+                        style = MaterialTheme.typography.titleMedium,color = if(incoming) MaterialTheme.colorScheme.secondary else if(t.type == "EXPENSE") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                }
+                if(!t.description.isNullOrBlank()) Text(t.description,style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("$displaySource · ${formatter.format(Instant.ofEpochMilli(t.transactionTime))} · ${typeLabel(t.type)}",
+                    style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if(t.status == "IGNORED") Text(tr(R.string.ui_a_bo_qua),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.tertiary)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
+@Composable
+internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd: () -> Unit,onReview: () -> Unit) {
+    val extendedSources by capture.extendedSources.collectAsStateWithLifecycle()
+    val historyState by vm.historyReadState.collectAsStateWithLifecycle()
+    val rows = historyState.values
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val accounts by vm.accountReadState.collectAsStateWithLifecycle()
+    val zone by vm.zone.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val suggestions by capture.suggestions.collectAsStateWithLifecycle()
+    val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    var dates by rememberSaveable { mutableStateOf(false) }
+    var from by rememberSaveable { mutableStateOf("") }
+    var to by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(filter.start,filter.end,zone) {
+        val timezone = ZoneId.of(zone)
+        from = if(filter.start==Long.MIN_VALUE) "" else Instant.ofEpochMilli(filter.start).atZone(timezone).toLocalDate().toString()
+        to = if(filter.end==Long.MAX_VALUE) "" else Instant.ofEpochMilli(filter.end-1).atZone(timezone).toLocalDate().toString()
+    }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<RelationCandidate?>(null) }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+
+            TextField(filter.search,{ vm.setFilter(filter.copy(search = it,page = 0)) },label = { Text(tr(R.string.ui_tim_theo_mo_ta)) },
+                leadingIcon = { LedgerIcon(LedgerSymbol.SEARCH) },modifier = Modifier.fillMaxWidth(),singleLine = true,
+                shape = MaterialTheme.shapes.medium,colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+            Spacer(Modifier.height(12.dp))
+            SegmentedOptions(filter.type,listOf("" to tr(R.string.ui_tat_ca),"INCOME" to tr(R.string.ui_thu_nhap),"EXPENSE" to tr(R.string.ui_chi_tieu))) {
+                vm.setFilter(filter.copy(type = it,page = 0))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onReview) { Text(tr(R.string.ui_can_kiem_tra, reviewCount),style = MaterialTheme.typography.labelMedium) }
+                FilterChip(selected = filter.category == "__UNCATEGORIZED__",onClick = {
+                    vm.setFilter(if(filter.category == "__UNCATEGORIZED__") HistoryFilter() else HistoryFilter(category = "__UNCATEGORIZED__",status = "ACTIVE"))
+                },label = { Text(tr(R.string.ui_chua_phan_loai)) })
+            }
+            if(filter.start != Long.MIN_VALUE && filter.end != Long.MAX_VALUE) {
+                val formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm",com.hipeteam.autoledger.i18n.AppText.locale())
+                Text("${Instant.ofEpochMilli(filter.start).atZone(ZoneId.of(zone)).format(formatter)} ? ${Instant.ofEpochMilli(filter.end-1).atZone(ZoneId.of(zone)).format(formatter)}",style = MaterialTheme.typography.bodySmall)
+            }
+            val activeFilters = listOf(filter.type.isNotBlank(),filter.source.isNotBlank(),filter.category.isNotBlank(),
+                filter.status.isNotBlank(),filter.account.isNotBlank(),filter.start != Long.MIN_VALUE || filter.end != Long.MAX_VALUE).count { it }
+            TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                LedgerIcon(LedgerSymbol.FILTER,Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr(R.string.history_show_filters,activeFilters))
+            }
+            if(filter.copy(page = 0) != HistoryFilter()) TextButton(onClick = { vm.setFilter(HistoryFilter()); from = ""; to = "" }) { Text(tr(R.string.clear_filters)) }
+        }
+        if(historyState.status == CatalogReadStatus.ERROR) item {
+            Text(tr(R.string.ui_khong_oc_uoc_lich_su_giao_dich),color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = vm::retryData) { Text(tr(R.string.retry_action)) }
+        }
+        else if(historyState.status == CatalogReadStatus.LOADING) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if(rows.isEmpty()) item { EmptyState(tr(R.string.ui_khong_co_giao_dich), tr(R.string.ui_thu_thay_oi_bo_loc_hoac_kiem),tr(R.string.manual_add),onAdd) }
+        val dayFormatter = DateTimeFormatter.ofPattern(tr(R.string.history_day_pattern),com.hipeteam.autoledger.i18n.AppText.locale())
+        val timezone = ZoneId.of(zone)
+        rows.groupBy { Instant.ofEpochMilli(it.transactionTime).atZone(timezone).toLocalDate() }.forEach { (day,transactions) ->
+            item(key = "day-$day") {
+                Text(day.format(dayFormatter),style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(top = 8.dp))
+            }
+            items(transactions,key = { it.id }) { t -> TransactionRow(t,categories,zone,extendedSources) { vm.open(t.id) } }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween,verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { vm.setFilter(filter.copy(page = filter.page-1)) },enabled = filter.page > 0) { Text(tr(R.string.ui_trang_truoc)) }
+                Text(tr(R.string.page_number,filter.page+1))
+                TextButton(onClick = { vm.setFilter(filter.copy(page = filter.page+1)) },enabled = rows.size == 50) { Text(tr(R.string.next_page)) }
+            }
+            OutlinedButton(onClick = { manual = true },enabled = !busy) { Text(tr(R.string.ui_lien_ket_chuyen_noi_bo)) }
+        }
+        if(suggestions.isNotEmpty()) item { Text(tr(R.string.ui_goi_y_can_xac_nhan),style = MaterialTheme.typography.titleMedium) }
+        items(suggestions.take(10)) { candidate ->
+            OutlinedButton(onClick = { confirm = candidate },enabled = !busy) {
+                Text("#${candidate.first} ↔ #${candidate.second}: ${if(candidate.kind == RelationKind.INTERNAL_TRANSFER) tr(R.string.ui_chuyen_noi_bo) else tr(R.string.ui_giao_dich_trung)}")
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+    if(filtersExpanded) ModalBottomSheet(onDismissRequest = { filtersExpanded = false }) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr(R.string.visual_filter_title),style = MaterialTheme.typography.titleLarge)
+            SearchableChoice(tr(R.string.accounts_title),filter.account,listOf("" to tr(R.string.ui_tat_ca)) + accounts.values.map { it.key to accountLabel(it) }) {
+                vm.setFilter(filter.copy(account = it,page = 0))
+            }
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Choice(tr(R.string.ui_loai),filter.type,listOf("" to tr(R.string.ui_tat_ca)) + listOf("INCOME","EXPENSE","TRANSFER","REFUND","UNKNOWN").map { it to typeLabel(it) }) { vm.setFilter(filter.copy(type = it,page = 0)) }
+                Choice(tr(R.string.ui_nguon),filter.source,listOf("" to tr(R.string.ui_tat_ca),"TPBANK" to "TPBank","VIB" to "VIB","MOMO" to "MoMo","GENERIC" to tr(R.string.extended_source_label),"UNKNOWN" to tr(R.string.manual_source))) { vm.setFilter(filter.copy(source = it,page = 0)) }
+                Choice(tr(R.string.ui_danh_muc),filter.category,listOf("" to tr(R.string.ui_tat_ca),"__UNCATEGORIZED__" to tr(R.string.ui_chua_phan_loai)) + categories.filter { it.enabled }.map { it.id to categoryLabel(it) }) { vm.setFilter(filter.copy(category = it,page = 0)) }
+                Choice(tr(R.string.ui_trang_thai),filter.status,listOf("" to tr(R.string.ui_tat_ca),"ACTIVE" to tr(R.string.ui_ang_tinh),"IGNORED" to tr(R.string.ui_bo_qua))) { vm.setFilter(filter.copy(status = it,page = 0)) }
+            }
+
+            TextButton(onClick = { dates = !dates }) { Text(tr(R.string.ui_khoang_ngay)) }
+            if(dates) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to R.string.period_today,6 to R.string.period_week,29 to R.string.period_month).forEach { (days,label) ->
+                        OutlinedButton(onClick = {
+                            val today = LocalDate.now(ZoneId.of(zone))
+                            from = today.minusDays(days.toLong()).toString(); to = today.toString(); vm.dates(from,to)
+                        }) { Text(tr(label)) }
+                    }
+                }
+                DateChoice(tr(R.string.date_from),from) { from = it }
+                DateChoice(tr(R.string.date_to),to) { to = it }
+                val validRange = from.isBlank() || to.isBlank() || from <= to
+                if(!validRange) Text(tr(R.string.date_range_error),color = MaterialTheme.colorScheme.error)
+                Row { TextButton(onClick = { vm.dates(from,to) },enabled = validRange) { Text(tr(R.string.ui_ap_dung)) }; TextButton(onClick = { from = ""; to = ""; vm.dates("","") }) { Text(tr(R.string.ui_xoa_khoang_ngay)) } }
+            }
+            Button(onClick = { filtersExpanded = false },modifier = Modifier.fillMaxWidth()) {
+                val count = listOf(filter.type.isNotBlank(),filter.source.isNotBlank(),filter.category.isNotBlank(),filter.status.isNotBlank(),filter.account.isNotBlank(),filter.start != Long.MIN_VALUE || filter.end != Long.MAX_VALUE).count { it }
+                Text(tr(R.string.history_hide_filters,count))
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+    confirm?.let { candidate ->
+        LedgerAlertDialog(onDismissRequest = { confirm = null },title = { Text(tr(R.string.ui_xac_nhan_lien_ket)) },text = {
+            Text(if(candidate.kind == RelationKind.INTERNAL_TRANSFER) tr(R.string.ui_ban_xac_nhan_ca_hai_tai_khoan)
+                else tr(R.string.ui_ban_xac_nhan_hai_thong_bao_la))
+        },confirmButton = { TextButton(onClick = { capture.confirm(candidate); confirm = null }) { Text(tr(R.string.ui_xac_nhan)) } },dismissButton = { TextButton(onClick = { confirm = null }) { Text(tr(R.string.ui_huy)) } })
+    }
+    if(manual) ManualTransferDialog(vm) { manual = false }
+}

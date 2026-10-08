@@ -1,0 +1,12 @@
+<resources>
+    <string name="option_amount_help">Số tiền từ thông báo — chạm để chọn, kiểm tra trước khi lưu.</string>
+    <string name="option_edit_amount">Sửa số tiền</string>
+    <string name="option_done_amount">Xong</string>
+    <string name="option_choose_type">Chọn thu / chi</string>
+    <string name="option_purpose">Khoản này dùng cho?</string>
+    <string name="option_other">Khác</string>
+    <string name="option_more">Thêm lựa chọn</string>
+    <string name="option_less">Thu gọn lựa chọn</string>
+    <string name="option_category">Danh mục: %1$s · Đổi</string>
+    <string name="option_note_kept">Ghi chú đã giữ: %1$s</string>
+</resources>

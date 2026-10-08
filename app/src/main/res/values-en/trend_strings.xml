@@ -1,0 +1,17 @@
+<resources>
+    <string name="trend_no_spending">No spending in this period.</string>
+    <string name="trend_refunds_only">This period contains only refunds. Select a point for details.</string>
+    <string name="trend_open_income">View income</string>
+    <string name="trend_open_expense">View expenses</string>
+    <string name="trend_open_refund">View refunds</string>
+    <string name="trend_grouped_categories">Small categories share the gray segment. Select a category to show its own segment.</string>
+    <string name="trend_line_title">Spending trend</string>
+    <string name="trend_bar_title">Income and spending over time</string>
+    <string name="trend_gross_help">Spending before refunds. Ignored entries and internal transfers are excluded.</string>
+    <string name="trend_scale">Maximum</string>
+    <string name="trend_empty">No transactions in this period.</string>
+    <string name="trend_interaction_help">Tap a bar or point for details; swipe horizontally to explore the period. Selection buttons are also available below.</string>
+    <string name="trend_previous_point">Previous point</string>
+    <string name="trend_next_point">Next point</string>
+    <string name="trend_open_history">View transactions at this point</string>
+</resources>

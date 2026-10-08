@@ -1,0 +1,5 @@
+<resources>
+    <string name="visual_dashboard_title">Your finances</string>
+    <string name="visual_review_action">Notifications to review</string>
+    <string name="visual_filter_title">Filter transactions</string>
+</resources>

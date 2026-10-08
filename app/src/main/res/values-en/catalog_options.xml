@@ -1,0 +1,21 @@
+<resources>
+    <string name="category_groceries">Groceries</string>
+    <string name="category_housing">Housing</string>
+    <string name="category_education">Education</string>
+    <string name="category_family">Family</string>
+    <string name="category_personal">Personal care</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_gifts">Gifts</string>
+    <string name="category_bonus">Bonus</string>
+    <string name="category_freelance">Side work / business</string>
+    <string name="category_investment">Interest / investment</string>
+    <string name="option_add_note">Add a note (optional)</string>
+    <string name="option_edit_note">Edit note</string>
+    <string name="option_extra_details">Note, category and time</string>
+    <string name="catalog_help">Built-in categories make recording faster. Choose a group to view and manage.</string>
+    <string name="catalog_other_custom">Other / custom</string>
+    <plurals name="catalog_active_count">
+        <item quantity="one">%1$d active category</item>
+        <item quantity="other">%1$d active categories</item>
+    </plurals>
+</resources>

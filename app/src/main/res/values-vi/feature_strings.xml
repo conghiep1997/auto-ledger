@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_restore_failed">Không khôi phục được tháng/bộ lọc đã lưu.</string>
+    <string name="selection_save_failed">Không lưu được tháng/bộ lọc. Hãy thử lại.</string>
+    <string name="health_title">Tình trạng thu nhận</string>
+    <string name="health_connected">Dịch vụ đang kết nối</string>
+    <string name="health_disconnected">Dịch vụ chưa kết nối</string>
+    <string name="health_sources">Nguồn đang bật: %1$d</string>
+    <string name="health_stored">Mẫu đã lưu: %1$d</string>
+    <string name="health_pending">Chờ xử lý tự động: %1$d</string>
+    <string name="health_failed">Lỗi xử lý: %1$d</string>
+    <string name="health_review">Cần kiểm tra: %1$d</string>
+    <string name="health_last">Mẫu còn lưu nhận gần nhất: %1$s</string>
+    <string name="health_none">Chưa có</string>
+    <string name="health_recover">Xử lý mẫu đang chờ</string>
+    <string name="health_retry_failed">Thử lại mẫu bị lỗi</string>
+    <string name="health_help">Thời điểm trên chỉ tính mẫu còn lưu. Quyền được cấp không bảo đảm thu nhận liên tục; thông báo đã đóng khi dịch vụ bị ngắt có thể không khôi phục được.</string>
+    <string name="backup_create">Tạo backup mã hóa</string>
+    <string name="backup_restore">Khôi phục backup</string>
+    <string name="backup_help">Backup gồm toàn bộ giao dịch, danh mục, quy tắc, liên kết và mẫu gốc. File được mã hóa bằng mật khẩu riêng; chỉ xuất khi bạn chọn nơi lưu.</string>
+    <string name="backup_password">Mật khẩu backup</string>
+    <string name="backup_confirm_password">Nhập lại mật khẩu</string>
+    <string name="backup_password_help">Dùng 12–256 ký tự. Không lưu mật khẩu trong ứng dụng; mất mật khẩu sẽ không khôi phục được. File backup tối đa 16 MB.</string>
+    <string name="backup_restore_warning">Thay thế toàn bộ lịch sử, danh mục, quy tắc và mẫu gốc hiện tại. Nguồn thu nhận sẽ tắt; múi giờ và tùy chọn bảo vệ hiện tại được giữ. Mật khẩu sai hoặc file lỗi không thay thế dữ liệu.</string>
+    <string name="backup_replace_confirm">Tôi xác nhận thay thế dữ liệu hiện tại</string>
+    <string name="backup_created">Đã tạo backup mã hóa.</string>
+    <string name="backup_restored">Đã khôi phục backup. Kiểm tra dữ liệu trước khi bật lại nguồn.</string>
+    <string name="sample_fixture">Chuẩn bị mẫu parser</string>
+    <string name="sample_fixture_help">Mẫu được che định danh tự động ở mức cố gắng. Kiểm tra và sửa tên, tài khoản, số điện thoại, số dư và mã giao dịch còn sót trước khi chia sẻ. Không gửi OTP.</string>
+    <string name="sample_fixture_confirm">Tôi đã kiểm tra nội dung mẫu</string>
+    <string name="sample_fixture_copy">Sao chép mẫu đã kiểm tra</string>
+    <string name="sample_fixture_app_version">Phiên bản ứng dụng nguồn (nếu biết)</string>
+    <string name="backup_export_failed">Chưa tạo được backup hoàn chỉnh. Kiểm tra dung lượng hoặc nơi lưu; giới hạn 16 MB file mã hóa và 64 MB nội dung. File tạo dở không dùng để khôi phục.</string>
+    <string name="backup_restore_failed">Không khôi phục được backup. Kiểm tra mật khẩu, định dạng, kích thước hoặc dung lượng trống.</string>
+    <string name="backup_interrupted">Phiên tạo backup bị gián đoạn; mật khẩu không được giữ. Hãy tạo lại. File nơi lưu vừa chọn chưa phải backup hoàn chỉnh.</string>
+</resources>

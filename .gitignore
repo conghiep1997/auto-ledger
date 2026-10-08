@@ -1,0 +1,26 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+/.gradle-local/
+/.android-local/
+
+/.sdk-local/
+
+__pycache__/
+*.pyc
+
+# Local reference/install packages are not source artifacts.
+/*.apk

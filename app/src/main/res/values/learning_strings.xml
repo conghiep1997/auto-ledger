@@ -1,0 +1,9 @@
+<resources>
+    <string name="learning_confirm_and_learn">Xác nhận và học mẫu</string>
+    <string name="learning_variable_fields">Cho phép trường có nhãn thay đổi</string>
+    <string name="learning_variable_help">Tên người gửi/nhận, cửa hàng, tài khoản và nội dung sau dấu : hoặc = có thể thay đổi. Ngăn các trường bằng xuống dòng, ; hoặc |. Số tiền và chiều giao dịch vẫn được kiểm tra.</string>
+    <string name="learning_preview">Xem thử trước khi lưu</string>
+    <string name="learning_preview_help">Kết quả trên tối đa 50 thông báo gần nhất của ứng dụng. Chỉ xem thử, chưa ghi giao dịch. Thông báo chưa khớp vẫn cần kiểm tra.</string>
+    <string name="learning_preview_empty">Chưa có thông báo đã lưu. Mẫu hiện tại đã được kiểm tra; cần xác minh thêm khi nhận thông báo mới.</string>
+    <string name="learning_preview_review">Chưa nhận diện — cần kiểm tra</string>
+</resources>

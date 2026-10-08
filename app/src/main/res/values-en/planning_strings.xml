@@ -1,0 +1,28 @@
+<resources>
+    <string name="planning_title">Budgets and recurring entries</string>
+    <string name="planning_back">Back</string>
+    <string name="planning_help">Plan your spending. Recurring entries enter your ledger only after confirmation.</string>
+    <string name="planning_budget">Monthly budget</string>
+    <string name="planning_add_budget">Set budget</string>
+    <string name="planning_overall">Overall / no category</string>
+    <string name="planning_remaining">Remaining</string>
+    <string name="planning_delete">Delete plan</string>
+    <string name="planning_recurring">Recurring entries</string>
+    <string name="planning_confirm_help">Check history before confirming to avoid duplicating a bank transaction. Skip occurrences that did not happen.</string>
+    <string name="planning_add_recurring">Add recurring entry</string>
+    <string name="planning_confirm">Occurred — record in ledger</string>
+    <string name="planning_skip">Skip occurrence</string>
+    <string name="planning_week">Weekly</string>
+    <string name="planning_month">Monthly</string>
+    <string name="planning_year">Yearly</string>
+    <string name="planning_save">Save</string>
+    <string name="planning_amount">Amount in VND (digits only)</string>
+    <string name="planning_name">Name</string>
+    <string name="planning_date">Due date (YYYY-MM-DD)</string>
+    <string name="planning_expense">Expense</string>
+    <string name="planning_income">Income</string>
+    <string name="planning_budget_help">Saving the same category replaces its budget. Spending excludes refunds, ignored entries and internal transfers. Overall and category limits are independent.</string>
+    <string name="notification_language_help">Language changes the interface. Generic recognition checks Vietnamese and English; bank-specific templates must match the bank format. Original notifications stay unchanged. Unrecognized content requires your review.</string>
+    <string name="learning_confirmed">Transaction recorded and learned template activated.</string>
+    <string name="learning_activation_pending">Transaction recorded. Template activation will resume when the app reopens.</string>
+</resources>

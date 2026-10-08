@@ -1,0 +1,54 @@
+package com.hipeteam.autoledger.ui.ledger
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.hipeteam.autoledger.R
+import com.hipeteam.autoledger.i18n.tr
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: String) {
+    var custom by rememberSaveable { mutableStateOf(false) }
+    SegmentedOptions(range.period.name,listOf(ReportPeriod.DAY to R.string.report_day,ReportPeriod.WEEK to R.string.report_week,
+        ReportPeriod.MONTH to R.string.report_month,ReportPeriod.YEAR to R.string.report_year,
+        ReportPeriod.CUSTOM to R.string.report_custom).map { it.first.name to tr(it.second) }) {
+        val period = ReportPeriod.valueOf(it)
+        if(period == ReportPeriod.CUSTOM) custom = true else vm.choosePeriod(period)
+    }
+    val (start,end) = range.dates()
+    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(com.hipeteam.autoledger.i18n.AppText.locale())
+    val label = when(range.period) {
+        ReportPeriod.MONTH -> tr(R.string.ui_thang,range.date.monthValue,range.date.year)
+        ReportPeriod.YEAR -> range.date.year.toString()
+        ReportPeriod.DAY -> start.format(formatter)
+        else -> "${start.format(formatter)} – ${end.minusDays(1).format(formatter)}"
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { vm.shiftPeriod(-1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_previous) }) { LedgerIcon(LedgerSymbol.LEFT) }
+        Text(label,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        IconButton(onClick = { vm.shiftPeriod(1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_next) }) { LedgerIcon(LedgerSymbol.RIGHT) }
+    }
+
+    if(custom) {
+        var from by rememberSaveable { mutableStateOf(start.toString()) }
+        var to by rememberSaveable { mutableStateOf(end.minusDays(1).toString()) }
+        val valid = from <= to && from.take(4).toIntOrNull() in 1970..9998 && to.take(4).toIntOrNull() in 1970..9998
+        LedgerAlertDialog(onDismissRequest = { custom = false },title = { Text(tr(R.string.report_custom)) },text = {
+            Column {
+                DateChoice(tr(R.string.date_from),from) { from = it }
+                DateChoice(tr(R.string.date_to),to) { to = it }
+                if(!valid) Text(tr(R.string.date_range_error),color = MaterialTheme.colorScheme.error)
+            }
+        },confirmButton = { TextButton(onClick = { vm.customPeriod(from,to); custom = false },enabled = valid) { Text(tr(R.string.ui_ap_dung)) } },
+            dismissButton = { TextButton(onClick = { custom = false }) { Text(tr(R.string.ui_huy)) } })
+    }
+}

@@ -1,0 +1,5 @@
+<resources>
+    <string name="visual_dashboard_title">Tài chính của bạn</string>
+    <string name="visual_review_action">Thông báo cần kiểm tra</string>
+    <string name="visual_filter_title">Lọc giao dịch</string>
+</resources>

@@ -1,0 +1,126 @@
+package com.hipeteam.autoledger
+
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hipeteam.autoledger.data.repository.*
+import com.hipeteam.autoledger.ui.ledger.*
+import com.hipeteam.autoledger.ui.theme.AutoLedgerTheme
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import java.time.*
+import kotlinx.coroutines.flow.first
+
+@RunWith(AndroidJUnit4::class)
+class ReportChartsUiTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun intradayChartOpensHistoryWithValidDates() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val store = androidx.lifecycle.ViewModelStore()
+        lateinit var vm: LedgerViewModel
+        val bucket = ReportRange(ReportPeriod.DAY,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh")).first()
+        var opened by mutableStateOf(false)
+        compose.runOnUiThread {
+            vm = LedgerViewModel(app.ledger,app.notifications,app.settings)
+            val capture = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,androidx.lifecycle.SavedStateHandle(),app.captureConnected)
+            store.put("ledger",vm); store.put("capture",capture)
+            compose.activity.setContent {
+                AutoLedgerTheme {
+                    if(opened) HistoryScreen(vm,capture,{},{})
+                    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        TrendChart(listOf(ChartPoint(bucket,100,50)),"Asia/Ho_Chi_Minh",ReportPeriod.DAY,false) { interval,type -> vm.showChartHistory(interval,type); opened = true }
+                    }
+                }
+            }
+        }
+        try {
+            compose.onNodeWithText(text(R.string.trend_next_point)).performScrollTo().performClick()
+            compose.onNodeWithText(text(R.string.trend_open_expense)).performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(bucket.start,vm.filter.value.start); assertEquals(bucket.end,vm.filter.value.end) }
+            compose.onNodeWithText(compose.activity.getString(R.string.history_show_filters,3)).performClick()
+            compose.onNodeWithText(text(R.string.ui_khoang_ngay)).performScrollTo().performClick()
+            compose.onNodeWithText(text(R.string.date_range_error)).assertDoesNotExist()
+            compose.onNodeWithText(text(R.string.ui_ap_dung)).performScrollTo().assertIsEnabled()
+        } finally { compose.runOnUiThread { store.clear() } }
+    }
+    @Test fun longAmountsRemainReadableOnNarrowScreenWithLargeText() {
+        val totals = com.hipeteam.autoledger.transaction.model.AccountingTotals(9000000000000000,7000000000000000,0)
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,1.8f)) {
+                    AutoLedgerTheme { Column(Modifier.widthIn(max = 320.dp).fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                        DashboardSummary(totals,false)
+                    } }
+                }
+            }
+        }
+        compose.onNodeWithText(money(totals.income)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(money(totals.expenses)).performScrollTo().assertIsDisplayed()
+        screenshot("summary-long-amounts")
+    }
+    @Test fun chartsSelectPointsAndOpenMatchingHistoryWithLargeText() {
+        val buckets = ReportRange(ReportPeriod.WEEK,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh"))
+        val points = buckets.mapIndexed { index,bucket -> ChartPoint(bucket,100000L*(index+1),42000L*(index+1),2000) }
+        var line by mutableStateOf(false)
+        var opened: Pair<TimeBucket,String>? = null
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,1.8f)) {
+                    AutoLedgerTheme { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                        key(line) { TrendChart(points,"Asia/Ho_Chi_Minh",ReportPeriod.WEEK,line) { bucket,type -> opened = bucket to type } }
+                    } }
+                }
+            }
+        }
+        compose.onNodeWithText(text(R.string.trend_next_point)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.trend_open_income)).performScrollTo().performClick()
+        assertEquals(buckets.first() to "INCOME",opened)
+        compose.onNodeWithText(text(R.string.trend_bar_title)).performScrollTo()
+        screenshot("bar-large-text")
+        compose.runOnUiThread { line = true }
+        compose.onNodeWithText(text(R.string.trend_next_point)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.trend_next_point)).performClick()
+        compose.onNodeWithText(text(R.string.trend_open_history)).performScrollTo().performClick()
+        assertEquals(buckets[1] to "EXPENSE",opened)
+        compose.onNodeWithText(text(R.string.trend_line_title)).performScrollTo()
+        screenshot("line-large-text")
+    }
+    @Test fun dashboardHidesFinancialChartsWithAmountsAndShowsThemOnRequest() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val previous = kotlinx.coroutines.runBlocking { app.settings.amountsHidden.first() }
+        try {
+            kotlinx.coroutines.runBlocking { app.settings.setAmountsHidden(true) }
+            compose.waitForIdle()
+            compose.onNodeWithText(text(R.string.trend_bar_title)).assertDoesNotExist()
+            compose.onNodeWithContentDescription(text(R.string.amounts_show)).performScrollTo().performClick()
+            compose.waitUntil(10000) { kotlinx.coroutines.runBlocking { !app.settings.amountsHidden.first() } }
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
+            compose.onNodeWithText(text(R.string.trend_bar_title)).performScrollTo().assertIsDisplayed()
+            screenshot("dashboard-bars")
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_line_title)))
+            compose.onNodeWithText(text(R.string.trend_line_title)).performScrollTo().assertIsDisplayed()
+            screenshot("dashboard-line")
+        } finally { kotlinx.coroutines.runBlocking { app.settings.setAmountsHidden(previous) } }
+    }
+    private fun text(id: Int) = compose.activity.getString(id)
+    private fun screenshot(name: String) {
+        compose.waitForIdle()
+        val folder = java.io.File(compose.activity.getExternalFilesDir(null),"report-charts").apply { mkdirs() }
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        java.io.File(folder,"$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+        bitmap.recycle()
+    }
+}

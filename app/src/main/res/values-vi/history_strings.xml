@@ -1,0 +1,6 @@
+<resources>
+    <string name="history_show_filters">Bộ lọc (%1$d) ▾</string>
+    <string name="history_hide_filters">Thu gọn bộ lọc (%1$d) ▴</string>
+    <string name="history_day_pattern">EEEE, dd/MM/yyyy</string>
+    <string name="history_selected_month">Xem giao dịch trong tháng</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="extended_title">Ngân hàng, thẻ và ví khác</string>
+    <string name="extended_help">Chọn ứng dụng bạn muốn theo dõi. App nhận diện giao dịch phổ biến và dùng mẫu bạn xác nhận khi cần. Parser chuẩn vẫn được ưu tiên.</string>
+    <string name="extended_add">Thêm nguồn tự động</string>
+    <string name="extended_edit">Chỉnh sửa / học mẫu</string>
+    <string name="extended_enabled">Theo dõi thông báo</string>
+    <string name="extended_rules_count">Đã học %1$s mẫu</string>
+    <string name="extended_name">Tên hiển thị</string>
+    <string name="extended_kind">Loại nguồn</string>
+    <string name="extended_bank">Ngân hàng</string>
+    <string name="extended_card">Thẻ tín dụng</string>
+    <string name="extended_wallet">Ví điện tử</string>
+    <string name="extended_review_help">Chưa rõ số tiền hoặc chiều giao dịch sẽ vào Cần kiểm tra. Sao kê và thanh toán dư nợ cần xác nhận riêng để tránh tính trùng.</string>
+    <string name="extended_learn">Học từ một thông báo</string>
+    <string name="extended_learn_help">Dán nguyên thông báo, nhập đúng số tiền như trong mẫu và xác nhận loại giao dịch. Mẫu áp dụng cho cùng ứng dụng và cấu trúc; số tiền và các trường số có thể thay đổi.</string>
+    <string name="extended_sample">Thông báo mẫu</string>
+    <string name="extended_amount">Số tiền đúng trong mẫu (VND)</string>
+    <string name="extended_transaction_type">Loại giao dịch</string>
+    <string name="extended_clear_rules">Xóa các mẫu đã học</string>
+    <string name="extended_invalid">Kiểm tra nguồn và mẫu: số tiền phải hợp lệ, xuất hiện đúng một lần. Không dùng OTP, sao kê, thông báo chờ hoặc thất bại.</string>
+    <string name="extended_settings_help">Giữ parser chuẩn TPBank, VIB, MoMo và thêm nguồn ngân hàng, thẻ, ví khác bằng nhận diện chung hoặc học mẫu.</string>
+    <string name="extended_source_label">Nguồn mở rộng</string>
+    <string name="extended_timestamp_help">Nguồn mở rộng dùng thời gian nhận thông báo khi chưa có parser đọc ngày giao dịch.</string>
+</resources>

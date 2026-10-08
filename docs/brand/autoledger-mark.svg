@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<title>AutoLedger — personal finance wallet</title>
+
+<path d="M37,39L65,31Q70,29 72,35L76,49L36,58L32,46Q30,41 37,39Z" fill="#8CE8C6"/>
+<path d="M37,43H71Q79,43 79,51V68Q79,76 71,76H37Q29,76 29,68V51Q29,43 37,43Z" fill="#F5F3FF"/>
+<path d="M68,53H80V66H68Q62,66 62,60V59Q62,53 68,53Z" fill="#4055B5"/>
+<path d="M73,59.5Q73,62 70.5,62Q68,62 68,59.5Q68,57 70.5,57Q73,57 73,59.5Z" fill="#8CE8C6"/>
+</svg>

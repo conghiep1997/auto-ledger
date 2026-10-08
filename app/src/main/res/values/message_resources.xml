@@ -1,0 +1,44 @@
+<resources>
+    <array name="localized_messages">
+        <item>@string/error_already_processed</item>
+        <item>@string/error_category_hidden</item>
+        <item>@string/error_group_summary</item>
+        <item>@string/error_has_transaction</item>
+        <item>@string/error_manual_revision</item>
+        <item>@string/error_no_transaction</item>
+        <item>@string/error_processed_reload</item>
+        <item>@string/error_raw_deleted</item>
+        <item>@string/error_raw_deleted_reload</item>
+        <item>@string/status_active_failed</item>
+        <item>@string/status_check_access</item>
+        <item>@string/status_connected</item>
+        <item>@string/status_disconnected</item>
+        <item>@string/status_not_connected</item>
+        <item>@string/status_oversized</item>
+        <item>@string/status_processing_failed</item>
+        <item>@string/status_read_failed</item>
+        <item>@string/status_resume_failed</item>
+        <item>@string/status_save_failed</item>
+        <item>@string/status_settings_failed</item>
+        <item>@string/status_stopped</item>
+        <item>@string/ui_a_bo_qua_co_the_khoi_phuc</item>
+        <item>@string/ui_a_cap_nhat</item>
+        <item>@string/ui_a_dung_du_lieu_a_luu_uoc</item>
+        <item>@string/ui_a_dung_xu_ly_lai_du_lieu</item>
+        <item>@string/ui_a_ghi_nhan_giao_dich_do_ban</item>
+        <item>@string/ui_a_kiem_tra_giu_nguyen_giao_dich</item>
+        <item>@string/ui_a_luu</item>
+        <item>@string/ui_a_ua_thong_bao_ve_muc_can</item>
+        <item>@string/ui_a_xu_ly_thong_bao</item>
+        <item>@string/ui_a_xuat_csv</item>
+        <item>@string/ui_ang_co_tac_vu_khac_thu_lai</item>
+        <item>@string/ui_chua_luu_uoc_kiem_tra_dung_luong</item>
+        <item>@string/ui_khong_oc_uoc_lich_su_giao_dich</item>
+        <item>@string/ui_khong_oc_uoc_so_thong_bao_can</item>
+        <item>@string/ui_khong_oc_uoc_thong_bao_can_kiem</item>
+        <item>@string/ui_khong_the_cap_nhat_kiem_tra_package</item>
+        <item>@string/ui_khong_the_thuc_hien_kiem_tra_du</item>
+        <item>@string/ui_kiem_tra_lai_thong_tin_nhap</item>
+        <item>@string/ui_ngay_phai_co_dang_yyyy_mm_dd</item>
+    </array>
+</resources>

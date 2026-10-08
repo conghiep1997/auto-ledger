@@ -1,0 +1,4 @@
+interface:
+  display_name: "AutoLedger UI Review"
+  short_description: "Review AutoLedger UI and prevent navigation regressions"
+  default_prompt: "Use $autoledger-ui-review to review the current AutoLedger UI change and address concrete defects within scope."

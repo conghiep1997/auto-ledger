@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chart_show_less">Thu gọn danh mục</string>
+    <string name="chart_show_all">Xem tất cả danh mục</string>
+    <string name="capture_write_failed">Không lưu được thông báo. Kiểm tra dung lượng và kiểm tra giao dịch trong ứng dụng nguồn.</string>
+    <string name="capture_queue_full">Thông báo đến quá nhanh: có thông báo chưa được lưu. Kiểm tra giao dịch trong ứng dụng nguồn; thông báo đã đóng có thể không khôi phục được.</string>
+    <string name="security_title">Bảo vệ ứng dụng</string>
+    <string name="security_lock">Khóa khi rời ứng dụng</string>
+    <string name="security_screen">Chặn chụp và ghi màn hình</string>
+    <string name="security_help">Mở khóa bằng sinh trắc học hoặc mã khóa thiết bị. Thu nhận thông báo vẫn hoạt động khi ứng dụng bị khóa.</string>
+    <string name="security_unlock">Mở khóa AutoLedger</string>
+    <string name="security_locked">AutoLedger đã khóa</string>
+    <string name="security_auth_failed">Chưa xác thực. Hãy thử lại để mở khóa.</string>
+    <string name="security_need_device_lock">Hãy đặt PIN, mật khẩu hoặc hình mở khóa cho thiết bị trước khi bật khóa ứng dụng.</string>
+    <string name="security_save_failed">Không lưu được tùy chọn bảo vệ. Hãy thử lại.</string>
+</resources>

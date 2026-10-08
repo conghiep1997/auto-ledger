@@ -1,0 +1,4 @@
+<resources>
+    <string name="quick_less_categories">Show fewer categories</string>
+    <string name="quick_all_categories">All categories</string>
+</resources>

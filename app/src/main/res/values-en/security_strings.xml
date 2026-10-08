@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chart_show_less">Show fewer categories</string>
+    <string name="chart_show_all">Show all categories</string>
+    <string name="capture_write_failed">Could not save a notification. Check storage and verify the transaction in the source app.</string>
+    <string name="capture_queue_full">Notifications arrived too quickly: some were not saved. Verify transactions in the source app; dismissed notifications may not be recoverable.</string>
+    <string name="security_title">App protection</string>
+    <string name="security_lock">Lock when leaving the app</string>
+    <string name="security_screen">Block screenshots and screen recording</string>
+    <string name="security_help">Unlock with biometrics or your device credential. Notification capture continues while the app is locked.</string>
+    <string name="security_unlock">Unlock AutoLedger</string>
+    <string name="security_locked">AutoLedger is locked</string>
+    <string name="security_auth_failed">Not authenticated. Try again to unlock.</string>
+    <string name="security_need_device_lock">Set a device PIN, password or pattern before enabling app lock.</string>
+    <string name="security_save_failed">Could not save protection settings. Please try again.</string>
+</resources>
