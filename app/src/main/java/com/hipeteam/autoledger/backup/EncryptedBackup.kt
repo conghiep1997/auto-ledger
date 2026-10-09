@@ -73,7 +73,7 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 limited.write(header)
                 JsonWriter(OutputStreamWriter(LimitedOutput(GZIPOutputStream(CipherOutputStream(limited,cipher(Cipher.ENCRYPT_MODE,secret,header))),MAX_CONTENT),Charsets.UTF_8)).use { writer ->
                     db.withTransaction {
-                        writer.beginObject().name("version").value(2L).name("schema").value(5L)
+                        writer.beginObject().name("version").value(3L).name("schema").value(6L)
                         writer.name("extendedSources").value(com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(settings.extendedSources.first()))
                         writer.name("tables").beginObject()
                         val connection = db.openHelper.writableDatabase
@@ -219,10 +219,10 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 reader.beginObject()
                 require(reader.nextName()=="version") { "BACKUP_FORMAT" }
                 val version = reader.nextLong()
-                require(version in 1L..2L) { "BACKUP_FORMAT" }
-                require(reader.nextName()=="schema" && reader.nextLong()==if(version == 1L) 4L else 5L) { "BACKUP_FORMAT" }
+                require(version in 1L..3L) { "BACKUP_FORMAT" }
+                require(reader.nextName()=="schema" && reader.nextLong()==when(version) { 1L -> 4L; 2L -> 5L; else -> 6L }) { "BACKUP_FORMAT" }
                 var restoredExtended: String? = null
-                if(version == 2L) {
+                if(version >= 2L) {
                     require(reader.nextName()=="extendedSources") { "BACKUP_FORMAT" }
                     val encoded = reader.nextString()
                     require(encoded.length <= MAX_FIELD_CHARS) { "BACKUP_TOO_LARGE" }
@@ -253,7 +253,12 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                                 }
                                 values[name] = value
                             }
-                            reader.endObject(); require(values.keys==names.toSet()) { "BACKUP_FORMAT" }
+                            reader.endObject()
+                            if(version < 3L && table == "transactions") {
+                                require("sourcePackage" !in values) { "BACKUP_FORMAT" }
+                                values["sourcePackage"] = null
+                            }
+                            require(values.keys==names.toSet()) { "BACKUP_FORMAT" }
                             for((name,type,required) in fields) {
                                 val value = values[name]
                                 require((value==null && !required) || (type=="INTEGER" && value is Long) || (type=="TEXT" && value is String)) { "BACKUP_VALUES" }
@@ -278,6 +283,7 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 }
                 reader.endObject(); reader.endObject()
                 require(reader.peek()==JsonToken.END_DOCUMENT) { "BACKUP_FORMAT" }
+                if(connection != null) com.hipeteam.autoledger.data.db.AutoLedgerDatabase.recoverSourcePackages(connection)
                 if(connection != null && restoredExtended != null) settings.restoreExtendedSources(restoredExtended)
                 // Consume the authenticated stream fully even if the gzip decoder read ahead.
                 val tail = ByteArray(4096)

@@ -4,6 +4,8 @@ import com.hipeteam.autoledger.R
 import com.hipeteam.autoledger.i18n.tr
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
@@ -82,7 +84,7 @@ internal fun Choice(label: String,value: String,options: List<Pair<String,String
 @Composable
 internal fun LedgerAlertDialog(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: @Composable () -> Unit, dismissButton: @Composable () -> Unit) {
-    AlertDialog(onDismissRequest = onDismissRequest,title = title,text = text,
+    AlertDialog(onDismissRequest = onDismissRequest,title = title,text = { Box(Modifier.verticalScroll(rememberScrollState())) { text() } },
         confirmButton = confirmButton,dismissButton = dismissButton,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp))

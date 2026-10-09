@@ -34,31 +34,34 @@ class ExtendedSourcesUiTest {
         database.execSQL("DELETE FROM raw_notifications WHERE notificationKey=?",arrayOf(key))
     }
     @Test fun userCanAddLearnedSourceAndIngestAnotherAmount() {
-        compose.onNodeWithText("Cài đặt",useUnmergedTree = true).performClick()
-        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Thiết lập nguồn / xem mẫu"))
-        compose.onNodeWithText("Thiết lập nguồn / xem mẫu").performScrollTo().performClick()
-        compose.onNodeWithText("Thêm nguồn tự động").performScrollTo().performClick()
-        compose.onAllNodesWithText("Thiết lập package nâng cao").onLast().performScrollTo().performClick()
-        compose.onNodeWithText("Package ứng dụng").performTextInput("test.learned.bank")
-        compose.onNodeWithText("Tên hiển thị").performTextInput("Synthetic learned bank")
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_cai_at),useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText(compose.activity.getString(R.string.ui_thiet_lap_nguon_xem_mau)))
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_thiet_lap_nguon_xem_mau)).performScrollTo().performClick()
+        compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(compose.activity.getString(R.string.source_advanced_options)))
+        compose.onNodeWithText(compose.activity.getString(R.string.source_advanced_options)).performClick()
+        compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(compose.activity.getString(R.string.extended_add)))
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_add)).performClick()
+        compose.onAllNodesWithText(compose.activity.getString(R.string.source_advanced)).onLast().performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_package_ung_dung)).performTextInput("test.learned.bank")
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_name)).performTextInput("Synthetic learned bank")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Học từ một thông báo").performScrollTo().performClick()
-        compose.onNodeWithText("Thông báo mẫu").performScrollTo().performTextInput("Operation completed: 42000 VND ref 1234")
-        compose.onNodeWithText("Số tiền đúng trong mẫu (VND)").performScrollTo().performTextInput("42000")
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_learn)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_sample)).performScrollTo().performTextInput("Operation completed: 42000 VND ref 1234")
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_amount)).performScrollTo().performTextInput("42000")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         screenshot("learn-template")
-        compose.onNodeWithText("Xem thử trước khi lưu").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Lưu").filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Thông báo mẫu").performScrollTo().performTextClearance()
-        compose.onNodeWithText("Thông báo mẫu").performTextInput("Operation completed: 43000 VND ref 1234")
-        compose.onNodeWithText("Số tiền đúng trong mẫu (VND)").performScrollTo().performTextClearance()
-        compose.onNodeWithText("Số tiền đúng trong mẫu (VND)").performTextInput("43000")
+        compose.onNodeWithText(compose.activity.getString(R.string.learning_preview)).performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.planning_save)).filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_sample)).performScrollTo().performTextClearance()
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_sample)).performTextInput("Operation completed: 43000 VND ref 1234")
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_amount)).performScrollTo().performTextClearance()
+        compose.onNodeWithText(compose.activity.getString(R.string.extended_amount)).performTextInput("43000")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Lưu").assertIsNotEnabled()
-        compose.onNodeWithText("Xem thử trước khi lưu").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Lưu").filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Lưu",substring = false).performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Tên hiển thị").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_save)).assertIsNotEnabled()
+        compose.onNodeWithText(compose.activity.getString(R.string.learning_preview)).performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.planning_save)).filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_save),substring = false).performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.extended_name)).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Synthetic learned bank").assertExists()
         val app = compose.activity.application as AutoLedgerApplication
         runBlocking {
@@ -72,7 +75,7 @@ class ExtendedSourcesUiTest {
             assertEquals("EXPENSE",row.type)
         }
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithTag("screen-title").assertTextEquals("Thiết lập nguồn / xem mẫu")
+        compose.onNodeWithTag("screen-title").assertTextEquals(compose.activity.getString(R.string.source_manager_title))
         compose.onNodeWithText("Synthetic learned bank").assertExists()
         screenshot("configured-source")
     }
@@ -89,20 +92,20 @@ class ExtendedSourcesUiTest {
         compose.runOnUiThread {
             androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.transactions.IngestionViewModel::class.java].openReview(id)
         }
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Chọn thu / chi",substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Chọn thu / chi",substring = true).performScrollTo().performClick()
-        compose.onAllNodesWithText("Chi tiêu").onLast().performClick()
-        compose.onNodeWithText("Xác nhận và học mẫu").performScrollTo().performClick()
-        compose.onNodeWithText("Cho phép trường có nhãn thay đổi").performScrollTo().performClick()
-        compose.onNodeWithText("Lưu").assertIsNotEnabled()
-        compose.onNodeWithText("Xem thử trước khi lưu").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Lưu").filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.option_choose_type),substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.option_choose_type),substring = true).performScrollTo().performClick()
+        compose.onAllNodesWithText(compose.activity.getString(R.string.ui_chi_tieu)).onLast().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.learning_confirm_and_learn)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.learning_variable_fields)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_save)).assertIsNotEnabled()
+        compose.onNodeWithText(compose.activity.getString(R.string.learning_preview)).performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.planning_save)).filter(hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         runBlocking { assertNull(app.database.ledgerDao().linkedTransaction(id)) }
         compose.onNodeWithText("#$id:",substring = true).performScrollTo().assertIsDisplayed()
         compose.waitForIdle()
         screenshot("review-learning-preview")
-        compose.onNodeWithText("Lưu").performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Xác nhận giao dịch").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_save)).performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(compose.activity.getString(R.string.ui_xac_nhan_giao_dich)).fetchSemanticsNodes().isEmpty() }
         runBlocking {
             val transaction = requireNotNull(app.database.ledgerDao().linkedTransaction(id))
             createdId = transaction.id

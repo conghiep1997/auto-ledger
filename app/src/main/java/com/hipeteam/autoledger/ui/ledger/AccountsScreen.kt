@@ -16,11 +16,24 @@ import com.hipeteam.autoledger.data.repository.HistoryFilter
 import com.hipeteam.autoledger.ui.transactions.IngestionViewModel
 import androidx.activity.compose.BackHandler
 
-internal fun accountLabel(account: AccountOverview): String =
-    "${if(account.source == "UNKNOWN") tr(R.string.manual_source) else sourceLabel(account.source)} • ${account.accountIdentifier ?: tr(R.string.account_unspecified)}"
+internal fun accountLabel(account: AccountOverview,extended: List<com.hipeteam.autoledger.source.ExtendedSource> = emptyList(),sources: Map<com.hipeteam.autoledger.source.TransactionSource,String> = emptyMap()): String {
+    if(account.source == "APP") return extended.firstOrNull { it.packageName == account.accountIdentifier }?.label
+        ?: sources.entries.firstOrNull { it.value.isNotBlank() && it.value == account.accountIdentifier }?.key?.name?.let(::sourceLabel)
+        ?: account.accountIdentifier.orEmpty()
+    if(account.accountIdentifier?.startsWith("@app:") == true) {
+        val packageName = account.accountIdentifier.removePrefix("@app:")
+        return extended.firstOrNull { account.source == "GENERIC" && it.packageName == packageName }?.label
+            ?: if(account.source == "GENERIC") packageName.ifBlank { sourceLabel(account.source) } else sourceLabel(account.source)
+    }
+    val named = extended.firstOrNull { account.source == "GENERIC" && it.packageName == com.hipeteam.autoledger.source.ExtendedAccountIdentity.packageName(account.accountIdentifier) }
+    if(named != null) return com.hipeteam.autoledger.source.ExtendedAccountIdentity.cardSuffix(account.accountIdentifier)?.let { "${named.label} • **** $it" } ?: named.label
+    return "${if(account.source == "UNKNOWN") tr(R.string.manual_source) else sourceLabel(account.source)} \u2022 ${account.accountIdentifier ?: tr(R.string.account_unspecified)}"
+}
 
 @Composable
-internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,showTitle: Boolean = true,onBack: () -> Unit) {
+internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,showTitle: Boolean = true,onOpenHistory: (() -> Unit)? = null,onBack: () -> Unit) {
+    val extended by capture.extendedSources.collectAsStateWithLifecycle()
+    val sources by capture.sources.collectAsStateWithLifecycle()
     val state by vm.accountReadState.collectAsStateWithLifecycle()
     var history by rememberSaveable { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
@@ -43,9 +56,9 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
                 Text(tr(R.string.accounts_empty))
             }
             items(state.values,key = { it.key }) { account ->
-                Card(onClick = { vm.setFilter(HistoryFilter(account = account.key)); history = true },modifier = Modifier.fillMaxWidth()) {
+                Card(onClick = { vm.setFilter(HistoryFilter(account = account.key)); if(onOpenHistory != null) onOpenHistory() else history = true },modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(accountLabel(account),style = MaterialTheme.typography.titleMedium)
+                        Text(accountLabel(account,extended,sources),style = MaterialTheme.typography.titleMedium)
                         Text(tr(R.string.account_transaction_count,account.count.toString()))
                     }
                 }

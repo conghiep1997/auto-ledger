@@ -31,23 +31,25 @@ internal fun LedgerEditDialog(
     LaunchedEffect(result) {
         if (result.dialog == dialog && result.status == DialogSaveStatus.SAVED) close()
     }
-    LedgerAlertDialog(onDismissRequest = close,title = title,text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             text(!busy)
-            if (result.dialog == dialog && result.status == DialogSaveStatus.ERROR) {
-                Text(tr(R.string.dialog_save_error),color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall)
-            }
-            if (result.dialog == dialog && result.status == DialogSaveStatus.CANCELLED) {
-                Text(tr(R.string.ui_a_dung_du_lieu_a_luu_uoc),style = MaterialTheme.typography.bodySmall)
-            }
+            if (result.dialog == dialog && result.status == DialogSaveStatus.ERROR) Text(tr(R.string.dialog_save_error),color = MaterialTheme.colorScheme.error)
+            if (result.dialog == dialog && result.status == DialogSaveStatus.CANCELLED) Text(tr(R.string.ui_a_dung_du_lieu_a_luu_uoc))
             if (result.dialog == dialog && result.status == DialogSaveStatus.SAVING) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-    },confirmButton = {
-        TextButton(onClick = onSave,enabled = !busy && canSave) { Text(saveLabel) }
-    },dismissButton = {
+    }
+    val cancelAction: @Composable () -> Unit = {
         if(busy && canCancel) TextButton(onClick = vm::cancel) { Text(tr(R.string.ui_dung_tac_vu)) }
         else TextButton(onClick = close,enabled = !busy) { Text(tr(R.string.ui_huy)) }
-    })
+    }
+    val form = dialog in setOf(LedgerDialog.CATEGORY,LedgerDialog.RULE,LedgerDialog.ZONE,LedgerDialog.TRANSFER,LedgerDialog.BUDGET,LedgerDialog.RECURRING)
+    if(form) LedgerTaskDialog(onDismissRequest = close,title = title,text = body,closeEnabled = !busy,
+        confirmButton = { Button(onClick = onSave,enabled = !busy && canSave,modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(saveLabel) } },
+        dismissButton = { if(busy && canCancel) cancelAction() })
+    else LedgerAlertDialog(onDismissRequest = close,title = title,text = body,
+        confirmButton = { TextButton(onClick = onSave,enabled = !busy && canSave) { Text(saveLabel) } },dismissButton = cancelAction)
+
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.hipeteam.autoledger
 
 import android.content.Intent
+import androidx.core.net.toUri
 import android.os.Bundle
 import android.provider.Settings
 import android.app.KeyguardManager
@@ -135,7 +136,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>,extras: CreationExtras): T {
                 return when {
-                    modelClass.isAssignableFrom(IngestionViewModel::class.java) -> IngestionViewModel(app.notifications,app.settings,app.captureStatus,extras.createSavedStateHandle(),app.captureConnected) as T
+                    modelClass.isAssignableFrom(IngestionViewModel::class.java) -> IngestionViewModel(app.notifications,app.settings,app.captureStatus,extras.createSavedStateHandle(),app.captureConnected,app.captureWaiting) as T
                     modelClass.isAssignableFrom(LedgerViewModel::class.java) -> LedgerViewModel(app.ledger,app.notifications,app.settings,app.backup) as T
                     else -> error("Unknown ViewModel")
                 }
@@ -155,7 +156,14 @@ class MainActivity : ComponentActivity() {
                 } else holder.SaveableStateProvider("ledger") {
                 LedgerScreen(ledger,vm,
                     hasAccess = { NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName) },
-                    openAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+                    openAccess = {
+                        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        catch (_: android.content.ActivityNotFoundException) {
+                            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,"package:$packageName".toUri())) }
+                            catch (_: Exception) { authMessage = getString(R.string.compat_settings_unavailable) }
+                        }
+                        catch (_: SecurityException) { authMessage = getString(R.string.compat_settings_unavailable) }
+                    })
                 authMessage?.let { message -> AlertDialog(onDismissRequest = { authMessage = null },text = { Text(message) },
                     confirmButton = { TextButton(onClick = { authMessage = null }) { Text(getString(R.string.ui_ong)) } }) }
                 }

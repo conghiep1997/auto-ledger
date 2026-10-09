@@ -34,44 +34,72 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasAccess: () -> Boolean, openAccess: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var reviewInbox by rememberSaveable { mutableStateOf(false) }
+    var returnToAccounts by rememberSaveable { mutableStateOf(false) }
+    var requestSourcePicker by rememberSaveable { mutableStateOf(false) }
+    val setupPrompt by capture.sourceSetupPrompt.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val canCancel by vm.canCancel.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
     val captureMessage by capture.message.collectAsStateWithLifecycle()
+    LaunchedEffect(captureMessage) {
+        if(captureMessage == tr(R.string.ui_a_cap_nhat)) {
+            snackbar.showSnackbar(requireNotNull(captureMessage),duration = SnackbarDuration.Short)
+            capture.dismissMessage()
+        }
+    }
     val context = LocalContext.current
     var backupUri by rememberSaveable { mutableStateOf<String?>(null) }
-    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var restoreUri by rememberSaveable { mutableStateOf<String?>(null) }
     val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         backupUri = uri?.toString()
     }
-    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { /* Some providers offer only a temporary grant. */ }
+        }
+        restoreUri = uri?.toString()
+    }
     var exportAll by rememberSaveable { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.export({ context.contentResolver.openOutputStream(uri) },exportAll)
     }
     BackHandler(enabled = tab != 0 || reviewInbox) {
-        if(reviewInbox) reviewInbox = false else { tab = 0; settingsPage = SettingsPage.MAIN }
+        if(reviewInbox) reviewInbox = false
+        else if(tab == 1 && returnToAccounts) { tab = 3; settingsPage = SettingsPage.ACCOUNTS; returnToAccounts = false }
+        else { tab = 0; settingsPage = SettingsPage.MAIN; returnToAccounts = false }
     }
     val tabs = listOf(tr(R.string.ui_tong_quan), tr(R.string.ui_giao_dich_more), tr(R.string.navigation_planning), tr(R.string.ui_cai_at))
-    Scaffold(bottomBar = {
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) },bottomBar = {
         Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
             Box(Modifier.widthIn(max = 960.dp)) { LedgerBottomBar(tab,tabs,onSelect = {
                 if(it == 2 && tab != 2) vm.choosePeriod(ReportPeriod.MONTH)
                 if(it != tab) settingsPage = SettingsPage.MAIN
-                tab = it; reviewInbox = false
+                tab = it; reviewInbox = false; returnToAccounts = false
             },onAdd = { adding = true }) }
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding),horizontalAlignment = Alignment.CenterHorizontally) {
           Column(Modifier.widthIn(max = 1200.dp).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp,vertical = 16.dp),verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("AUTOLEDGER",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp,vertical = 8.dp)) {
+                if(!(tab == 3 && settingsPage == SettingsPage.SOURCES)) Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                    if(androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.25f) Text("AUTOLEDGER",Modifier.weight(1f),maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary)
+                    else Spacer(Modifier.weight(1f))
+                    if(!(tab == 3 && settingsPage == SettingsPage.SOURCES)) TextButton(onClick = { tab = 3; reviewInbox = false; settingsPage = SettingsPage.SOURCES; returnToAccounts = false },
+                        modifier = Modifier.testTag("manage-money-sources")) {
+                        LedgerIcon(LedgerSymbol.WALLET); Spacer(Modifier.width(6.dp)); Text(tr(R.string.source_toolbar))
+                    }
+                    IconButton(onClick = { if(tab != 1) returnToAccounts = false; tab = 1; settingsPage = SettingsPage.MAIN; reviewInbox = true; capture.showDismissed(false) },
+                        modifier = Modifier.semantics { contentDescription = tr(R.string.visual_review_action) }) { LedgerIcon(LedgerSymbol.BELL) }
+                }
                     Text(tr(when {
                         reviewInbox -> R.string.visual_review_action
                         tab == 0 -> R.string.visual_dashboard_title
@@ -80,20 +108,30 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                         settingsPage == SettingsPage.CATALOG -> R.string.ui_danh_muc_quy_tac
                         settingsPage == SettingsPage.ACCOUNTS -> R.string.accounts_title
                         settingsPage == SettingsPage.HEALTH -> R.string.health_title
-                        settingsPage == SettingsPage.SOURCES -> R.string.ui_thiet_lap_nguon_xem_mau
+                        settingsPage == SettingsPage.SOURCES -> R.string.source_manager_title
                         else -> R.string.ui_cai_at
-                    }),modifier = Modifier.testTag("screen-title"),style = MaterialTheme.typography.headlineSmall)
-                }
-                IconButton(onClick = { tab = 1; settingsPage = SettingsPage.MAIN; reviewInbox = true; capture.showDismissed(false) },
-                    modifier = Modifier.semantics { contentDescription = tr(R.string.visual_review_action) }) {
-                    LedgerIcon(LedgerSymbol.BELL)
+                    }),modifier = Modifier.fillMaxWidth().testTag("screen-title"),style = MaterialTheme.typography.headlineSmall)
+            }
+            if(tab == 0 && setupPrompt == true) {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(tr(R.string.source_welcome_question),style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.source_welcome_help),style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                requestSourcePicker = true; tab = 3; reviewInbox = false; settingsPage = SettingsPage.SOURCES
+                                capture.dismissSourceSetup()
+                            }) { Text(tr(R.string.source_find_apps)) }
+                            TextButton(onClick = capture::dismissSourceSetup) { Text(tr(R.string.source_later)) }
+                        }
+                    }
                 }
             }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(canCancel) TextButton(onClick = vm::cancel) { Text(tr(R.string.ui_dung_tac_vu)) }
             }
-            (message ?: captureMessage)?.let { text ->
+            (message ?: captureMessage?.takeUnless { it == tr(R.string.ui_a_cap_nhat) })?.let { text ->
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(text),Modifier.weight(1f),style = MaterialTheme.typography.bodySmall)
@@ -106,8 +144,9 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                 })
                 1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false) { reviewInbox = false }
                      else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) })
-                2 -> PlanningScreen(vm) { tab = 0 }
-                else -> SettingsScreen(vm,capture,hasAccess,openAccess,page = settingsPage,onPageChange = { settingsPage = it },onBackup = { backupExport.launch("AutoLedger-${java.time.LocalDate.now()}.albk") },onRestore = { backupImport.launch(arrayOf("application/octet-stream","application/*")) }) {
+                2 -> PlanningScreen(vm)
+                else -> SettingsScreen(vm,capture,hasAccess,openAccess,page = settingsPage,onPageChange = { settingsPage = it },onBackup = { backupExport.launch("AutoLedger-${java.time.LocalDate.now()}.albk") },onRestore = { backupImport.launch(arrayOf("application/octet-stream","application/*")) },
+                    requestSourcePicker = requestSourcePicker,onSourcePickerShown = { requestSourcePicker = false },onAccountHistory = { tab = 1; reviewInbox = false; returnToAccounts = true }) {
                     exportAll = true; export.launch("AutoLedger-all.csv")
                 }
             }
@@ -120,7 +159,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
         vm.createBackup({ context.contentResolver.openOutputStream(destination.toUri()) },password)
     } }
     restoreUri?.let { uri -> BackupPasswordDialog(true,onDismiss = { restoreUri = null }) { password ->
-        restoreUri = null; vm.restoreBackup({ context.contentResolver.openInputStream(uri) },password)
+        restoreUri = null; vm.restoreBackup({ context.contentResolver.openInputStream(uri.toUri()) },password)
     } }
     val detail by vm.detail.collectAsStateWithLifecycle()
     detail?.let { TransactionEditor(it,vm) }
@@ -231,18 +270,22 @@ private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,onChartHis
 
 @Composable
 private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity>,zone: String,extended: List<com.hipeteam.autoledger.source.ExtendedSource>,onClick: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val separateCards by (context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication).settings.separateCards.collectAsStateWithLifecycle(initialValue = false)
     val datePattern = tr(R.string.history_date_pattern)
     val formatter = remember(zone,datePattern) { DateTimeFormatter.ofPattern(datePattern,com.hipeteam.autoledger.i18n.AppText.locale()).withZone(ZoneId.of(zone)) }
     val category = categories.find { it.id == t.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai)
     val incoming = t.type in listOf("INCOME","REFUND")
-    val displaySource = extended.firstOrNull { t.source == "GENERIC" && it.packageName == t.accountIdentifier }?.label
+    val displaySource = extended.firstOrNull { t.source == "GENERIC" && it.packageName == com.hipeteam.autoledger.source.ExtendedAccountIdentity.packageName(t.accountIdentifier) }?.let { source ->
+        if(separateCards) com.hipeteam.autoledger.source.ExtendedAccountIdentity.cardSuffix(t.accountIdentifier)?.let { "${source.label} • **** $it" } ?: source.label else source.label
+    }
         ?: if(t.source == "UNKNOWN") tr(R.string.manual_source) else sourceLabel(t.source)
     Card(onClick = onClick,modifier = Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.padding(16.dp),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.Top) {
             CategoryAvatar(t.category,incoming = incoming)
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.Top,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(category,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(category,Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleMedium)
                     Text((if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount),
                         style = MaterialTheme.typography.titleMedium,color = if(incoming) MaterialTheme.colorScheme.secondary else if(t.type == "EXPENSE") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
                 }
@@ -259,6 +302,7 @@ private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity
 @OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
 @Composable
 internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd: () -> Unit,onReview: () -> Unit) {
+    val sources by capture.sources.collectAsStateWithLifecycle()
     val extendedSources by capture.extendedSources.collectAsStateWithLifecycle()
     val historyState by vm.historyReadState.collectAsStateWithLifecycle()
     val rows = historyState.values
@@ -300,7 +344,7 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
             }
             if(filter.start != Long.MIN_VALUE && filter.end != Long.MAX_VALUE) {
                 val formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm",com.hipeteam.autoledger.i18n.AppText.locale())
-                Text("${Instant.ofEpochMilli(filter.start).atZone(ZoneId.of(zone)).format(formatter)} ? ${Instant.ofEpochMilli(filter.end-1).atZone(ZoneId.of(zone)).format(formatter)}",style = MaterialTheme.typography.bodySmall)
+                Text("${Instant.ofEpochMilli(filter.start).atZone(ZoneId.of(zone)).format(formatter)} \u2013 ${Instant.ofEpochMilli(filter.end-1).atZone(ZoneId.of(zone)).format(formatter)}",style = MaterialTheme.typography.bodySmall)
             }
             val activeFilters = listOf(filter.type.isNotBlank(),filter.source.isNotBlank(),filter.category.isNotBlank(),
                 filter.status.isNotBlank(),filter.account.isNotBlank(),filter.start != Long.MIN_VALUE || filter.end != Long.MAX_VALUE).count { it }
@@ -328,9 +372,11 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
         }
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween,verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { vm.setFilter(filter.copy(page = filter.page-1)) },enabled = filter.page > 0) { Text(tr(R.string.ui_trang_truoc)) }
+                IconButton(onClick = { vm.setFilter(filter.copy(page = filter.page-1)) },enabled = filter.page > 0,
+                    modifier = Modifier.semantics { contentDescription = tr(R.string.ui_trang_truoc) }) { LedgerIcon(LedgerSymbol.LEFT) }
                 Text(tr(R.string.page_number,filter.page+1))
-                TextButton(onClick = { vm.setFilter(filter.copy(page = filter.page+1)) },enabled = rows.size == 50) { Text(tr(R.string.next_page)) }
+                IconButton(onClick = { vm.setFilter(filter.copy(page = filter.page+1)) },enabled = rows.size == 50,
+                    modifier = Modifier.semantics { contentDescription = tr(R.string.next_page) }) { LedgerIcon(LedgerSymbol.RIGHT) }
             }
             OutlinedButton(onClick = { manual = true },enabled = !busy) { Text(tr(R.string.ui_lien_ket_chuyen_noi_bo)) }
         }
@@ -345,7 +391,7 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
     if(filtersExpanded) ModalBottomSheet(onDismissRequest = { filtersExpanded = false }) {
         Column(Modifier.fillMaxWidth().heightIn(max = 580.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr(R.string.visual_filter_title),style = MaterialTheme.typography.titleLarge)
-            SearchableChoice(tr(R.string.accounts_title),filter.account,listOf("" to tr(R.string.ui_tat_ca)) + accounts.values.map { it.key to accountLabel(it) }) {
+            SearchableChoice(tr(R.string.accounts_title),filter.account,listOf("" to tr(R.string.ui_tat_ca)) + accounts.values.map { it.key to accountLabel(it,extendedSources,sources) }) {
                 vm.setFilter(filter.copy(account = it,page = 0))
             }
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(2.dp)) {

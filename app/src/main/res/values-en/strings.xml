@@ -181,12 +181,10 @@
     <string name="ui_mui_gio_bao_cao">"Report time zone"</string>
     <string name="ui_currency_suffix">" VND"</string>
     <string name="ui_chuyen_khoan">"Transfer"</string>
-    <string name="ui_thiet_lap_notification">"Notification setup"</string>
     <string name="ui_quyen_truy_cap_a_uoc_cap">"Notification access granted"</string>
     <string name="ui_can_cap_quyen_truy_cap_notification">"Notification access required"</string>
     <string name="ui_android_cap_quyen_truy_cap_thong_bao">"Android grants access to app notifications. AutoLedger only stores the sources you enable below. You can revoke access in Android Settings at any time."</string>
     <string name="ui_mo_cai_at_quyen">"Open access settings"</string>
-    <string name="ui_chi_chon_ung_dung_ngan_hang_vi">"Select a dedicated bank or wallet app. Do not select an SMS app, which may contain messages from several banks."</string>
     <string name="ui_ang_tat">"Disabled"</string>
     <string name="ui_ang_thu_notification">"Capturing notifications"</string>
     <string name="ui_package_ung_dung">"App package"</string>

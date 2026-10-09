@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InstalledSourceAppsTest {
+    @Test fun discoverySuggestsFinancialAppsAndSearchIgnoresAccentsAndCase() {
+        val bank = InstalledSourceApp("example.financial","Ngân hàng thử nghiệm")
+        val wallet = InstalledSourceApp("example.wallet","Ví điện tử")
+        assertEquals(com.hipeteam.autoledger.transaction.model.AccountType.BANK_ACCOUNT,suggestedSourceKind(bank))
+        assertEquals(com.hipeteam.autoledger.transaction.model.AccountType.WALLET,suggestedSourceKind(wallet))
+        assertTrue(sourceAppMatchesSearch(bank,"NGAN HANG"))
+        assertTrue(sourceAppMatchesSearch(bank,"thu nghiem"))
+        assertFalse(sourceAppMatchesSearch(bank,"khong co"))
+        assertNull(suggestedSourceKind(InstalledSourceApp("example.vibration","Vibration")))
+        assertNull(suggestedSourceKind(InstalledSourceApp("example.camera","Camera")))
+    }
     @Test fun bankSuggestionsMatchBrandNamesWithoutMatchingUnrelatedVibratorApps() {
         assertTrue(matchesSourceApp(TransactionSource.TPBANK,InstalledSourceApp("example.bank","TPBank Mobile")))
         assertTrue(matchesSourceApp(TransactionSource.VIB,InstalledSourceApp("example.myvib","MyVIB")))

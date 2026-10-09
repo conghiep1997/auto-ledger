@@ -11,6 +11,22 @@ interface LedgerDao {
     fun reportSeries(query: androidx.sqlite.db.SupportSQLiteQuery): Flow<List<com.hipeteam.autoledger.data.repository.BucketTotal>>
     @Query("SELECT source,NULLIF(accountIdentifier,'') AS accountIdentifier,COUNT(*) AS count FROM transactions GROUP BY source,NULLIF(accountIdentifier,'') ORDER BY source,accountIdentifier LIMIT 200")
     fun observeAccounts(): Flow<List<AccountOverview>>
+    @Query("""SELECT source, accountIdentifier, COUNT(*) AS count FROM (
+        SELECT CASE WHEN NOT :separateCards AND sourcePackage IS NOT NULL THEN 'APP' ELSE source END AS source, CASE
+            WHEN NOT :separateCards AND sourcePackage IS NOT NULL THEN sourcePackage
+            WHEN :separateCards OR source='UNKNOWN' THEN NULLIF(accountIdentifier,'')
+            WHEN source='GENERIC' THEN '@app:' || CASE WHEN instr(COALESCE(accountIdentifier,''),'#card:')>0
+                THEN substr(accountIdentifier,1,instr(accountIdentifier,'#card:')-1) ELSE COALESCE(accountIdentifier,'') END
+            ELSE '@app:' END AS accountIdentifier FROM transactions
+        ) GROUP BY source,accountIdentifier ORDER BY source,accountIdentifier LIMIT 200""")
+    fun observeAccountGroups(separateCards: Boolean): Flow<List<AccountOverview>>
+    @Query("SELECT DISTINCT sourcePackage FROM transactions WHERE source=:source AND sourcePackage IS NOT NULL LIMIT 2")
+    suspend fun packagesForSource(source: String): List<String>
+    @Query("""SELECT EXISTS(SELECT 1 FROM transactions WHERE sourcePackage IS NULL AND source != 'UNKNOWN'
+        AND source || '|@app:' || CASE WHEN source='GENERIC' THEN
+            CASE WHEN instr(COALESCE(accountIdentifier,''),'#card:')>0 THEN substr(accountIdentifier,1,instr(accountIdentifier,'#card:')-1)
+            ELSE COALESCE(accountIdentifier,'') END ELSE '' END = :key)""")
+    suspend fun hasLegacyAccountGroup(key: String): Boolean
     @Query("""SELECT COUNT(*) AS `stored`,
         COALESCE(SUM(CASE WHEN reviewState='OPEN' AND parseStatus IN ('PENDING','RETRYABLE_ERROR') AND attempts<3 THEN 1 ELSE 0 END),0) AS pending,
         COALESCE(SUM(CASE WHEN reviewState='OPEN' AND parseStatus='RETRYABLE_ERROR' THEN 1 ELSE 0 END),0) AS failed,
@@ -118,7 +134,11 @@ interface LedgerDao {
         CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END AS type
         FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id
         WHERE (:source = '' OR t.source = :source)
-        AND (:account = '' OR t.source || '|' || COALESCE(t.accountIdentifier,'') = :account)
+        AND (:account = '' OR t.source || '|' || COALESCE(t.accountIdentifier,'') = :account
+            OR 'APP|' || t.sourcePackage = :account
+            OR (t.sourcePackage IS NULL AND t.source != 'UNKNOWN' AND t.source || '|@app:' || CASE WHEN t.source='GENERIC' THEN
+                CASE WHEN instr(COALESCE(t.accountIdentifier,''),'#card:')>0 THEN substr(t.accountIdentifier,1,instr(t.accountIdentifier,'#card:')-1)
+                ELSE COALESCE(t.accountIdentifier,'') END ELSE '' END = :account))
         AND (:type = '' OR CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride,t.parsedType) END = :type)
         AND (:category = '' OR (:category = '__UNCATEGORIZED__' AND COALESCE(t.categoryOverride,t.category,'') = '') OR COALESCE(t.categoryOverride,t.category,'') = :category)
         AND (:status = '' OR t.status = :status)
@@ -189,10 +209,30 @@ interface LedgerDao {
     @Query("DELETE FROM raw_notifications WHERE id = :id") suspend fun deleteRaw(id: Long)
 }
 
-@Database(entities = [RawNotificationEntity::class, TransactionEntity::class, TransactionRawLink::class, TransferLink::class, CategoryEntity::class, CategoryRuleEntity::class, BudgetEntity::class, RecurringEntryEntity::class, PendingLearnEntity::class], version = 5, exportSchema = true)
+@Database(entities = [RawNotificationEntity::class, TransactionEntity::class, TransactionRawLink::class, TransferLink::class, CategoryEntity::class, CategoryRuleEntity::class, BudgetEntity::class, RecurringEntryEntity::class, PendingLearnEntity::class], version = 6, exportSchema = true)
 abstract class AutoLedgerDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
     companion object {
+        fun recoverSourcePackages(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("""UPDATE transactions SET sourcePackage=(
+                SELECT CASE WHEN COUNT(DISTINCT r.packageName)=1 THEN MIN(r.packageName) ELSE NULL END
+                FROM transaction_raw_links l JOIN raw_notifications r ON r.id=l.rawId WHERE l.transactionId=transactions.id)
+                WHERE sourcePackage IS NULL""")
+            db.query("SELECT id,accountIdentifier FROM transactions WHERE sourcePackage IS NULL AND source='GENERIC' AND accountIdentifier IS NOT NULL").use { cursor ->
+                while(cursor.moveToNext()) {
+                    val pkg = cursor.getString(1).substringBefore("#card:")
+                    if(Regex("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+").matches(pkg))
+                        db.execSQL("UPDATE transactions SET sourcePackage=? WHERE id=?",arrayOf<Any>(pkg,cursor.getLong(0)))
+                }
+            }
+        }
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5,6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN sourcePackage TEXT")
+                db.execSQL("CREATE INDEX index_transactions_sourcePackage ON transactions(sourcePackage)")
+                recoverSourcePackages(db)
+            }
+        }
         val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS budgets (categoryId TEXT NOT NULL PRIMARY KEY, amount INTEGER NOT NULL)")

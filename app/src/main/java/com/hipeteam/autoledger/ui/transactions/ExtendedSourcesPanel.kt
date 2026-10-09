@@ -6,6 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,29 +22,46 @@ import com.hipeteam.autoledger.ui.ledger.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<InstalledSourceApp>) {
+internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<InstalledSourceApp>,showManualAdd: Boolean = true,showSources: Boolean = true) {
     val sources by vm.extendedSources.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr(R.string.extended_title),style = MaterialTheme.typography.titleLarge)
-        Text(tr(R.string.extended_help),style = MaterialTheme.typography.bodySmall)
-        sources.forEach { source ->
+        if(showSources) sources.forEach { source ->
             OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(source.label,style = MaterialTheme.typography.titleMedium)
-                    Text(source.packageName,style = MaterialTheme.typography.bodySmall)
-                    Text(tr(R.string.extended_rules_count,source.rules.size.toString()))
-                    LabeledCheckbox(tr(R.string.extended_enabled),source.enabled) { if(!busy) vm.saveExtendedSource(source.copy(enabled = it)) }
-                    Row {
-                        TextButton(onClick = { editing = source.packageName },enabled = !busy) { Text(tr(R.string.extended_edit)) }
-                        TextButton(onClick = { vm.removeExtendedSource(source.packageName) },enabled = !busy) { Text(tr(R.string.ui_xoa)) }
+                Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(source.label,style = MaterialTheme.typography.titleMedium)
+                            Text(tr(if(source.enabled) R.string.source_capture_on else R.string.ui_ang_tat),style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = source.enabled,onCheckedChange = { vm.saveExtendedSource(source.copy(enabled = it)) },enabled = !busy,
+                            modifier = Modifier.semantics { contentDescription = "${tr(R.string.extended_enabled)}: ${source.label}" })
+                    }
+                    HorizontalDivider()
+                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { editing = source.packageName },enabled = !busy) {
+                            LedgerIcon(LedgerSymbol.EDIT); Spacer(Modifier.width(6.dp)); Text(tr(R.string.extended_edit))
+                        }
+                        TextButton(onClick = { removing = source.packageName },enabled = !busy) {
+                            LedgerIcon(LedgerSymbol.DELETE); Spacer(Modifier.width(6.dp)); Text(tr(R.string.ui_xoa))
+                        }
                     }
                 }
             }
         }
-        Button(onClick = { editing = "" },enabled = !busy) { Text(tr(R.string.extended_add)) }
+        if(showManualAdd) TextButton(onClick = { editing = "" },enabled = !busy) {
+            LedgerIcon(LedgerSymbol.PLUS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.extended_add))
+        }
+    }
+    removing?.let { packageName ->
+        LedgerAlertDialog(onDismissRequest = { removing = null },title = { Text(tr(R.string.ux_remove_source)) },
+            text = { Text(tr(R.string.ux_remove_source_help,sources.firstOrNull { it.packageName == packageName }?.label.orEmpty())) },
+            confirmButton = { TextButton(onClick = { vm.removeExtendedSource(packageName); removing = null },enabled = !busy) { Text(tr(R.string.ui_xoa)) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr(R.string.ui_huy)) } })
     }
     editing?.let { packageName ->
         ExtendedSourceDialog(vm,sources.firstOrNull { it.packageName == packageName },installed) { editing = null }
@@ -87,23 +108,25 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
     }
     val current = try { candidate() } catch(_: IllegalArgumentException) { null }
     LaunchedEffect(sources,pending,busy) { if(!busy && pending != null && sources.contains(pending)) { onClose(); onSaved() } }
-    LedgerAlertDialog(onDismissRequest = { if(!busy) onClose() },title = { Text(tr(if(original == null) R.string.extended_add else R.string.extended_edit)) },text = {
-        Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) onClose() },title = { Text(tr(if(original == null) R.string.extended_add else R.string.extended_edit)) },text = {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SearchableChoice(tr(R.string.select_source_app),packageName,installed.map { it.packageName to it.label },enabled = !busy && original == null) { selected ->
+                val oldLabel = installed.firstOrNull { it.packageName == packageName }?.label
+                if(name.isBlank() || name == oldLabel || name == packageName) name = installed.firstOrNull { it.packageName == selected }?.label.orEmpty().take(80)
                 packageName = selected
-                if(name.isBlank()) name = installed.firstOrNull { it.packageName == selected }?.label.orEmpty()
+                suggestedSourceKind(installed.firstOrNull { it.packageName == selected } ?: InstalledSourceApp(selected,name))?.let { kind = it.name }
             }
-            TextButton(onClick = { advanced = !advanced },enabled = !busy && original == null) { Text(tr(R.string.source_advanced)) }
-            if(advanced || original != null) OutlinedTextField(packageName,{ packageName = it.take(255) },label = { Text(tr(R.string.ui_package_ung_dung)) },enabled = !busy && original == null,singleLine = true)
-            OutlinedTextField(name,{ name = it.take(80) },label = { Text(tr(R.string.extended_name)) },enabled = !busy,singleLine = true)
+            TextButton(onClick = { advanced = !advanced },enabled = !busy) { Text(tr(R.string.source_advanced)) }
+            if(advanced) OutlinedTextField(packageName,{ packageName = it.take(255) },label = { Text(tr(R.string.ui_package_ung_dung)) },enabled = !busy && original == null,singleLine = true,modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name,{ name = it.take(80) },label = { Text(tr(R.string.extended_name)) },enabled = !busy,singleLine = true,modifier = Modifier.fillMaxWidth())
             Choice(tr(R.string.extended_kind),kind,listOf("BANK_ACCOUNT" to tr(R.string.extended_bank),"CREDIT_CARD" to tr(R.string.extended_card),"WALLET" to tr(R.string.extended_wallet)),enabled = !busy) { kind = it }
             Text(tr(R.string.extended_review_help),style = MaterialTheme.typography.bodySmall)
-            Text(tr(R.string.extended_timestamp_help),style = MaterialTheme.typography.bodySmall)
             LabeledCheckbox(tr(R.string.extended_learn),addingRule,enabled = !busy && initialAmount == null) { addingRule = it }
             if(addingRule) {
+                Text(tr(R.string.extended_timestamp_help),style = MaterialTheme.typography.bodySmall)
                 Text(tr(R.string.extended_learn_help),style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(sample,{ sample = it.take(2048) },label = { Text(tr(R.string.extended_sample)) },enabled = !busy,readOnly = initialAmount != null,minLines = 3)
-                OutlinedTextField(amount,{ amount = it.take(30) },label = { Text(tr(R.string.extended_amount)) },enabled = !busy,readOnly = initialAmount != null,singleLine = true)
+                OutlinedTextField(sample,{ sample = it.take(2048) },label = { Text(tr(R.string.extended_sample)) },enabled = !busy,readOnly = initialAmount != null,minLines = 3,modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(amount,{ amount = it.take(30) },label = { Text(tr(R.string.extended_amount)) },enabled = !busy,readOnly = initialAmount != null,singleLine = true,modifier = Modifier.fillMaxWidth(),keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 Choice(tr(R.string.extended_transaction_type),type,listOf("EXPENSE","INCOME","REFUND").map { it to typeLabel(it) },enabled = !busy && initialAmount == null) { type = it }
                 LabeledCheckbox(tr(R.string.learning_variable_fields),variableFields) { if(!busy) variableFields = it }
                 Text(tr(R.string.learning_variable_help),style = MaterialTheme.typography.bodySmall)
@@ -136,7 +159,7 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
             if(pending != null && !busy && !sources.contains(pending)) Text(tr(R.string.ui_khong_the_cap_nhat_kiem_tra_package),color = MaterialTheme.colorScheme.error)
         }
     },confirmButton = {
-        TextButton(onClick = {
+        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = {
             try {
                 val source = candidate()
                 require(!addingRule || previewed == source && previewInput == inputRevision)
@@ -145,5 +168,5 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
                 else { pending = source; vm.saveExtendedSource(source) }
             } catch(_: IllegalArgumentException) { error = true }
         },enabled = !busy && !previewBusy && current != null && (!addingRule || previewed == current && previewInput == inputRevision)) { Text(tr(R.string.ui_luu)) }
-    },dismissButton = { TextButton(onClick = onClose,enabled = !busy) { Text(tr(R.string.ui_huy)) } })
+    },dismissButton = {})
 }

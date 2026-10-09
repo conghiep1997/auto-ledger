@@ -21,6 +21,7 @@ class DatabaseMigrationTest {
     @Test fun versionTwoMigratesWithoutLosingEvidenceAndRules() = verifyMigration(2)
     @Test fun versionThreeMigratesManualEventIdentityWithoutKeepingRawIdentifiers() = verifyMigration(3)
     @Test fun versionFourAddsPlanningWithoutLosingHistory() = verifyMigration(4)
+    @Test fun versionFiveRecoversAppIdentityFromEvidence() = verifyMigration(5)
     private fun verifyMigration(oldVersion: Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "migration-test-$oldVersion.db"
@@ -67,10 +68,11 @@ class DatabaseMigrationTest {
             old.version = oldVersion
         } finally { old.close() }
         val migrated = Room.databaseBuilder(context,AutoLedgerDatabase::class.java,name)
-            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5).build()
+            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5,AutoLedgerDatabase.MIGRATION_5_6).build()
         try {
             val t = requireNotNull(migrated.ledgerDao().transaction(1))
             assertEquals(123L,t.amount); assertEquals("REFUND",t.typeOverride)
+            assertEquals("test.bank",t.sourcePackage)
             assertEquals("FOOD",t.categoryOverride); assertEquals("edited",t.descriptionOverride)
             assertEquals("IGNORED",t.status); assertEquals("TRANSFER",t.parsedCategory)
             assertEquals(if(oldVersion >= 3) "MANUAL" else "PARSER",t.entryOrigin)

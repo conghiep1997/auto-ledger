@@ -181,12 +181,10 @@
     <string name="ui_mui_gio_bao_cao">"Múi giờ báo cáo"</string>
     <string name="ui_currency_suffix">" đ"</string>
     <string name="ui_chuyen_khoan">"Chuyển khoản"</string>
-    <string name="ui_thiet_lap_notification">"Thiết lập notification"</string>
     <string name="ui_quyen_truy_cap_a_uoc_cap">"Quyền truy cập đã được cấp"</string>
     <string name="ui_can_cap_quyen_truy_cap_notification">"Cần cấp quyền truy cập notification"</string>
     <string name="ui_android_cap_quyen_truy_cap_thong_bao">"Android cấp quyền truy cập thông báo của các ứng dụng. AutoLedger chỉ lưu nguồn bạn bật bên dưới; có thể thu hồi quyền trong cài đặt Android bất cứ lúc nào."</string>
     <string name="ui_mo_cai_at_quyen">"Mở cài đặt quyền"</string>
-    <string name="ui_chi_chon_ung_dung_ngan_hang_vi">"Chỉ chọn ứng dụng ngân hàng/ví chuyên dụng. Không chọn app SMS vì một package có thể chứa tin của nhiều ngân hàng."</string>
     <string name="ui_ang_tat">"Đang tắt"</string>
     <string name="ui_ang_thu_notification">"Đang thu notification"</string>
     <string name="ui_package_ung_dung">"Package ứng dụng"</string>

@@ -37,6 +37,7 @@ class IngestionViewModel(
     val captureStatus: StateFlow<String>,
     private val savedState: SavedStateHandle,
     val captureConnected: StateFlow<Boolean> = MutableStateFlow(false),
+    val captureWaiting: StateFlow<Int> = MutableStateFlow(0),
 ) : ViewModel() {
     val reviewDraft: android.os.Bundle? get() = savedState["reviewDraft"]
     fun saveReviewDraft(draft: android.os.Bundle) {
@@ -61,6 +62,18 @@ class IngestionViewModel(
     fun closeRawDetail() { mutableRawDetail.value = null }
     fun openRawDetail(id: Long) = action { mutableRawDetail.value = notifications.rawDetail(id) }
     val sources = settings.sources.stateIn(viewModelScope, sharing, emptyMap())
+    val sourceSetupPrompt = settings.sourceSetupPrompt.mapLatest<Boolean,Boolean?> { it }.stateIn(viewModelScope,sharing,null)
+    fun dismissSourceSetup() = action { settings.dismissSourceSetup() }
+    private val mutableSourceAddError = MutableStateFlow(false)
+    val sourceAddError = mutableSourceAddError.asStateFlow()
+    fun addSourceApps(apps: List<com.hipeteam.autoledger.source.InstalledSourceApp>) {
+        mutableSourceAddError.value = false
+        action {
+            try { settings.addSourceApps(apps) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { mutableSourceAddError.value = true; throw e }
+        }
+    }
     val extendedSources = settings.extendedSources.stateIn(viewModelScope,sharing,emptyList())
     fun saveExtendedSource(source: com.hipeteam.autoledger.source.ExtendedSource) = action { settings.saveExtendedSource(source) }
     suspend fun previewTemplate(source: com.hipeteam.autoledger.source.ExtendedSource) = notifications.previewTemplate(source)

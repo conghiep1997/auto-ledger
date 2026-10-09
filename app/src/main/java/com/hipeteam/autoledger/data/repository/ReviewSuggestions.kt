@@ -33,11 +33,21 @@ object ReviewSuggestions {
         val fields = tokens.map { it.groupValues[1].replace('−','-') }
         val amounts = fields.map { ParsingValues.vnd(it.removePrefix("+").removePrefix("-")) }
         val amount = if(!unsafe && tokens.size == 1) amounts.single() else null
-        val debit = matches(n,"thanh toan","da chi","chi tieu","payment","paid","purchase")
-        val credit = matches(n,"nhan tien","nhan tu","tien vao","received","credited")
+        val debit = matches(n,"thanh toan","da chi","chi tieu","payment","paid","purchase","ghi no","bao no")
+        val credit = matches(n,"nhan tien","nhan tu","tien vao","received","credited","ghi co","bao co")
         val transfer = matches(n,"chuyen khoan","chuyen tien","transfer")
         if(fields.any { it.startsWith("-") && credit || it.startsWith("+") && debit }) return ReviewHint()
-        val type = if(!unsafe && !transfer && debit != credit) if(debit) "EXPENSE" else "INCOME" else null
+        val signed = fields.singleOrNull()?.trim()
+        val booking = matches(n,"phat sinh","giao dich","bien dong","transaction","ghi no","ghi co","bao no","bao co")
+        val card = matches(n,"the tin dung","credit card")
+        val type = when {
+            unsafe || transfer || debit && credit -> null
+            card && signed?.startsWith("+") == true -> null
+            amount != null && booking && signed?.startsWith("-") == true -> "EXPENSE"
+            amount != null && booking && signed?.startsWith("+") == true -> "INCOME"
+            debit != credit -> if(debit) "EXPENSE" else "INCOME"
+            else -> null
+        }
         val categories = listOf(
             "FOOD" to arrayOf("cafe","coffee","ca phe","an trua","an sang","an toi","restaurant","grabfood"),
             "TRANSPORT" to arrayOf("taxi","grabcar","bus","xe buyt","parking","gui xe"),

@@ -23,6 +23,20 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
     val categories = dao.observeCategories()
     val rules = dao.observeRules()
     val accounts = dao.observeAccounts()
+    fun accountGroups(separateCards: Boolean) = dao.observeAccountGroups(separateCards)
+    suspend fun appAccountKey(key: String): String {
+        val source = key.substringBefore('|')
+        if(source !in listOf("TPBANK","VIB","MOMO","GENERIC")) return key
+        // Preserve a live legacy group; migrate a saved key once its rows have
+        // all moved to package-backed groups. This check has no display limit.
+        if(key.substringAfter('|',"").startsWith("@app:") && dao.hasLegacyAccountGroup(key)) return key
+        if(source == "GENERIC") {
+            val pkg = key.substringAfter('|',"").removePrefix("@app:").substringBefore("#card:")
+            return if(pkg.isNotBlank()) "APP|$pkg" else key
+        }
+        val packages = dao.packagesForSource(source)
+        return when(packages.size) { 1 -> "APP|${packages.single()}"; 0 -> "$source|@app:"; else -> "" }
+    }
     val planning by lazy { PlanningRepository(db,this) }
     fun series(buckets: List<TimeBucket>) = reportSeries(db,buckets)
     /** A draft UUID makes retries idempotent while allowing identical real cash purchases. */

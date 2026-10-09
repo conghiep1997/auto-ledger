@@ -35,6 +35,38 @@ abstract class BackupContractTest {
         assertEquals(listOf(rule),restored.rules)
     }
     protected abstract fun context(): Context
+    @Test fun legacySchemaFiveArchiveRecoversAppAndRetainsItAfterEvidenceCleanup() = runBlocking {
+        val rawId = requireNotNull(notifications.capture(sample("legacy")))
+        notifications.confirmNotification(rawId,ManualEntry("EXPENSE","DEBIT",100,"FOOD","Synthetic"))
+        val bytes = archive()
+        val header = bytes.copyOfRange(0,40)
+        val spec = javax.crypto.spec.PBEKeySpec(password(),header.copyOfRange(12,28),600000,256)
+        val key = javax.crypto.spec.SecretKeySpec(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded,"AES")
+        spec.clearPassword()
+        val decrypt = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(javax.crypto.Cipher.DECRYPT_MODE,key,javax.crypto.spec.GCMParameterSpec(128,header.copyOfRange(28,40))); updateAAD(header)
+        }
+        val json = org.json.JSONObject(java.util.zip.GZIPInputStream(ByteArrayInputStream(decrypt.doFinal(bytes.copyOfRange(40,bytes.size)))).bufferedReader().use { it.readText() })
+        json.put("version",2).put("schema",5)
+        json.getJSONObject("tables").getJSONArray("transactions").getJSONObject(0).apply {
+            remove("sourcePackage"); put("accountIdentifier",org.json.JSONObject.NULL)
+        }
+        val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        nonce.copyInto(header,28)
+        val encrypt = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(javax.crypto.Cipher.ENCRYPT_MODE,key,javax.crypto.spec.GCMParameterSpec(128,nonce)); updateAAD(header)
+        }
+        val legacy = ByteArrayOutputStream().also { output ->
+            output.write(header)
+            java.util.zip.GZIPOutputStream(javax.crypto.CipherOutputStream(output,encrypt)).use { it.write(json.toString().toByteArray(Charsets.UTF_8)) }
+        }.toByteArray()
+        backup.restore(ByteArrayInputStream(legacy),password())
+        assertEquals("test.bank",db.ledgerDao().transaction(1)?.sourcePackage)
+        notifications.cleanupRaw(Long.MAX_VALUE)
+        val current = archive()
+        backup.restore(ByteArrayInputStream(current),password())
+        assertEquals("APP|test.bank",LedgerRepository(db).accountGroups(false).first().single().key)
+    }
     private lateinit var db: AutoLedgerDatabase
     private lateinit var notifications: NotificationRepository
     private lateinit var settings: SettingsRepository

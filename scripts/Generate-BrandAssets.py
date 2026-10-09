@@ -77,6 +77,7 @@ def raster(size, circular=False, transparent=False):
     return canvas.resize((size,size),Image.Resampling.LANCZOS)
 
 for density,size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
+    raster(size).save(RES / f"mipmap-{density}/ic_launcher_install.png")
     for circular,name in ((False,"ic_launcher"),(True,"ic_launcher_round")):
         raster(size,circular).save(RES / f"mipmap-{density}/{name}.webp",lossless=True)
 raster(1024).save(BRAND / "autoledger-icon-1024.png")

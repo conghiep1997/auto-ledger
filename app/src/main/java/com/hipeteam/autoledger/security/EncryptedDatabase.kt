@@ -23,7 +23,7 @@ object EncryptedDatabase {
         } }
         return Room.databaseBuilder(context,AutoLedgerDatabase::class.java,name)
             .openHelperFactory(factory)
-            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5)
+            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5,AutoLedgerDatabase.MIGRATION_5_6)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     // Room has checked/migrated the exported schema before removing the legacy copy.

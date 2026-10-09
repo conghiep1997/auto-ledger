@@ -16,9 +16,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.util.UUID
+import com.hipeteam.autoledger.diagnostics.CaptureDiagnostics
+import com.hipeteam.autoledger.diagnostics.DiagnosticEvent
 
 class NotificationRepository(private val db: AutoLedgerDatabase, private val registry: ParserRegistry = ParserRegistry(),
-    private val extendedSources: suspend () -> List<com.hipeteam.autoledger.source.ExtendedSource> = { emptyList() }) {
+    private val extendedSources: suspend () -> List<com.hipeteam.autoledger.source.ExtendedSource> = { emptyList() },
+    private val invalidateIntake: () -> Unit = {}) {
     companion object {
         const val RECENT_TRANSACTION_LIMIT = 200
         private const val MAX_AUTO_ATTEMPTS = 3
@@ -51,6 +54,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     /** Invalidate queued callbacks and serialize replacement with capture/parsing. */
     suspend fun replaceHistory(block: suspend () -> Unit) = intake.withLock {
         epoch.incrementAndGet()
+        invalidateIntake()
         processing.withLock { db.withTransaction { block() } }
     }
     fun reviewNotifications(dismissed: Boolean, page: Int) = dao.reviewNotifications(if(dismissed) "DISMISSED" else "OPEN",page.coerceIn(0,1000000)*50)
@@ -77,12 +81,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             val now = Instant.now()
             val transaction = com.hipeteam.autoledger.transaction.model.Transaction(
                 source = com.hipeteam.autoledger.source.TransactionSource.valueOf(raw.source),
-                accountType = com.hipeteam.autoledger.transaction.model.AccountType.UNKNOWN, accountIdentifier = null,
+                accountType = com.hipeteam.autoledger.transaction.model.AccountType.UNKNOWN, accountIdentifier = raw.packageName,
                 transactionTime = Instant.ofEpochMilli(entry.occurredAt ?: raw.receivedAt),
                 direction = com.hipeteam.autoledger.transaction.model.Direction.valueOf(entry.direction),amount = entry.amount,
                 description = entry.description.trim().ifEmpty { null },rawText = raw.rawText,parserVersion = 0,createdAt = now,
             )
-            val fresh = TransactionEntity.from(transaction,"manual:${raw.deliveryIdentity}").copy(
+            val fresh = TransactionEntity.from(transaction,"manual:${raw.deliveryIdentity}").copy(sourcePackage = raw.packageName,
                 entryOrigin = "MANUAL",manualEventIdentity = TransactionFingerprint.hash(raw.packageName,raw.notificationKey,raw.postTime.toString()),parsedType = entry.type,category = entry.category?.ifEmpty { null },parsedCategory = entry.category?.ifEmpty { null },categoryOverride = entry.category.orEmpty(),
                 timestampOrigin = if(entry.occurredAt == null) "RECEIVED_FALLBACK" else "USER_ENTERED")
             val transactionId = dao.insertTransaction(fresh)
@@ -139,12 +143,16 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             !com.hipeteam.autoledger.source.MoMoSource.accepts(incoming.packageName)) return null
         if (!com.hipeteam.autoledger.notification.CapturePolicy.mayStore(incoming)) return null
         val identity = TransactionFingerprint.raw(incoming)
+        var duplicate = false
         // This insert intentionally commits independently of parsing: it is the durable queue.
         val id = intake.withLock {
-            if (capturedEpoch != captureEpoch) return null
+            if (capturedEpoch != captureEpoch) {
+                CaptureDiagnostics.record(DiagnosticEvent.CAPTURE_SKIPPED,incoming.packageName,incoming.source,reason = "STALE_EPOCH")
+                return null
+            }
             // Reconnects can replay many already stored notifications. Read only the ID and
             // avoid INSERT invalidations, evidence allocations and repeated redaction.
-            dao.rawIdByIdentity(identity)?.let { return@withLock it }
+            dao.rawIdByIdentity(identity)?.let { duplicate = true; return@withLock it }
             val input = if (incoming.source == com.hipeteam.autoledger.source.TransactionSource.MOMO)
                 com.hipeteam.autoledger.notification.MoMoSampleSanitizer.sanitize(incoming) else incoming
             val inserted = dao.insertRaw(RawNotificationEntity(deliveryIdentity = identity, packageName = input.packageName,
@@ -154,6 +162,8 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 groupSummary = input.groupSummary, rawText = input.rawText))
             if (inserted == -1L) dao.rawIdByIdentity(identity) ?: return null else inserted
         }
+        CaptureDiagnostics.record(if(duplicate) DiagnosticEvent.CAPTURE_DUPLICATE else DiagnosticEvent.CAPTURE_STORED,
+            incoming.packageName,incoming.source)
         return id
     }
 
@@ -176,12 +186,16 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     private suspend fun process(raw: RawNotificationEntity) {
         val input = raw.input()
         val configuration = extendedSources()
-        val result = withContext(Dispatchers.Default) { registry.parse(input,configuration) }
+        val attempt = withContext(Dispatchers.Default) { registry.parseAttempt(input,configuration) }
+        val result = attempt.result
+        var committed: RawNotificationEntity? = null
         db.withTransaction {
             if (dao.linkedTransaction(raw.id)?.entryOrigin == "MANUAL") return@withTransaction
             if (dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) != null) {
-                dao.updateRaw(raw.copy(parseStatus = "AMBIGUOUS",reason = "MANUAL_REVISION_REVIEW",
-                    parserVersion = registry.version(input.source),attemptedAt = Instant.now().toEpochMilli(),attempts = raw.attempts+1))
+                val updated = raw.copy(parseStatus = "AMBIGUOUS",reason = "MANUAL_REVISION_REVIEW",
+                    parserVersion = attempt.parserVersion,attemptedAt = Instant.now().toEpochMilli(),attempts = raw.attempts+1)
+                dao.updateRaw(updated)
+                committed = updated
                 return@withTransaction
             }
             var status: String
@@ -197,7 +211,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                         ?: com.hipeteam.autoledger.category.AutomaticCategories.category(result.transaction.description,result.transaction.type.name)
                     val derived = previous?.category?.takeIf { dao.category(it)?.enabled == false }
                         ?: matched?.takeIf { dao.category(it)?.enabled != false }
-                    val fresh = TransactionEntity.from(result.transaction, previous?.identity ?: identity).copy(category = derived)
+                    val fresh = TransactionEntity.from(result.transaction, previous?.identity ?: identity).copy(category = derived,sourcePackage = input.packageName)
                     if (hasIdentityConflict(linked, referenced, fresh)) {
                         status = "AMBIGUOUS"
                         reason = "IDENTITY_OR_RELATION_CHANGED_REVIEW"
@@ -215,8 +229,14 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 }
                 is ParseResult.Failure -> { status = result.status.name; reason = result.reason }
             }
-            dao.updateRaw(raw.copy(parseStatus = status, reason = reason, parserVersion = registry.version(input.source),
-                attemptedAt = Instant.now().toEpochMilli(), attempts = raw.attempts + 1))
+            val updated = raw.copy(parseStatus = status, reason = reason, parserVersion = attempt.parserVersion,
+                attemptedAt = Instant.now().toEpochMilli(), attempts = raw.attempts + 1)
+            dao.updateRaw(updated)
+            committed = updated
+        }
+        committed?.let { updated ->
+            CaptureDiagnostics.record(DiagnosticEvent.PARSE_COMMITTED,input.packageName,input.source,
+                status = updated.parseStatus,reason = updated.reason,parserVersion = updated.parserVersion)
         }
     }
 
@@ -273,6 +293,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     }
     suspend fun clearAll() = intake.withLock {
         epoch.incrementAndGet()
+        invalidateIntake()
         processing.withLock { db.withTransaction {
             dao.clearTransactions(); dao.clearRaw(); dao.clearRules(); dao.clearCategories(); dao.clearBudgets(); dao.clearRecurring()
             dao.seedCategories(DefaultCategories.values)

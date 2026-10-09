@@ -1,10 +1,7 @@
 <resources>
-    <string name="extended_title">Other banks, cards and wallets</string>
-    <string name="extended_help">Select apps to monitor. Common transactions are recognized automatically; confirmed templates support other formats. Standard parsers keep priority.</string>
-    <string name="extended_add">Add automatic source</string>
-    <string name="extended_edit">Edit / learn template</string>
+    <string name="extended_add">Add source manually</string>
+    <string name="extended_edit">Edit</string>
     <string name="extended_enabled">Monitor notifications</string>
-    <string name="extended_rules_count">%1$s learned templates</string>
     <string name="extended_name">Display name</string>
     <string name="extended_kind">Source type</string>
     <string name="extended_bank">Bank</string>
@@ -18,7 +15,6 @@
     <string name="extended_transaction_type">Transaction type</string>
     <string name="extended_clear_rules">Remove learned templates</string>
     <string name="extended_invalid">Check the source and sample: the valid amount must appear exactly once. Do not use OTP, statement, pending or failed messages.</string>
-    <string name="extended_settings_help">Keep standard TPBank, VIB and MoMo parsers and add other banks, cards and wallets through common recognition or learned templates.</string>
     <string name="extended_source_label">Extended source</string>
     <string name="extended_timestamp_help">Extended sources use notification receipt time when no parser reads the transaction date.</string>
 </resources>

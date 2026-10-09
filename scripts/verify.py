@@ -8,6 +8,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "app/build/reports/verification"
 
@@ -105,7 +108,7 @@ def main():
                         "-Serial", args.serial, "-Adb", str(args.adb)], "device-full", env, args.dry_run)
         else:
             run_logged(adb + ["shell", "am", "instrument", "-w", "-r", "-e", "class", args.classes,
-                             "com.hipeteam.autoledger.test/androidx.test.runner.AndroidJUnitRunner"],
+                             "com.hipeteam.autoledger.debug.test/androidx.test.runner.AndroidJUnitRunner"],
                        "device-targeted", env, args.dry_run, require_instrumentation=True)
 
 

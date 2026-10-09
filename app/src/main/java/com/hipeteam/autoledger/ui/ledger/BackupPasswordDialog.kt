@@ -19,8 +19,8 @@ internal fun BackupPasswordDialog(restore: Boolean,onDismiss: () -> Unit,onConfi
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var accepted by remember { mutableStateOf(false) }
-    LedgerAlertDialog(onDismissRequest = onDismiss,title = { Text(tr(if(restore) R.string.backup_restore else R.string.backup_create)) },text = {
-        Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LedgerTaskDialog(onDismissRequest = onDismiss,title = { Text(tr(if(restore) R.string.backup_restore else R.string.backup_create)) },text = {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(tr(if(restore) R.string.backup_restore_warning else R.string.backup_help))
             OutlinedTextField(password,{ password = it.take(256) },label = { Text(tr(R.string.backup_password)) },singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),modifier = Modifier.fillMaxWidth())
@@ -30,7 +30,7 @@ internal fun BackupPasswordDialog(restore: Boolean,onDismiss: () -> Unit,onConfi
             if(restore) LabeledCheckbox(tr(R.string.backup_replace_confirm),accepted) { accepted = it }
         }
     },confirmButton = {
-        TextButton(onClick = { val secret = password.toCharArray(); password = ""; confirmation = ""; onConfirm(secret) },
+        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = { val secret = password.toCharArray(); password = ""; confirmation = ""; onConfirm(secret) },
             enabled = password.length>=12 && if(restore) accepted else password==confirmation) { Text(tr(if(restore) R.string.backup_restore else R.string.backup_create)) }
     },dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.ui_huy)) } })
 }

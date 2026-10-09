@@ -12,16 +12,18 @@ import com.hipeteam.autoledger.i18n.tr
 import com.hipeteam.autoledger.data.db.RawNotificationEntity
 import com.hipeteam.autoledger.notification.ParserSample
 import com.hipeteam.autoledger.ui.ledger.LabeledCheckbox
-import com.hipeteam.autoledger.ui.ledger.LedgerAlertDialog
+import com.hipeteam.autoledger.ui.ledger.LedgerTaskDialog
 
 @Composable
 internal fun ParserSampleDialog(row: RawNotificationEntity,onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var json by remember(row.id) { mutableStateOf(ParserSample.prepare(row.input(),"",row.parserVersion)) }
+    var json by remember(row.id) { mutableStateOf(org.json.JSONObject(ParserSample.prepare(row.input(),context.packageManager.getPackageInfo(context.packageName,0).versionName.orEmpty(),row.parserVersion))
+        .put("parseStatus",row.parseStatus).put("reason",row.reason ?: org.json.JSONObject.NULL)
+        .put("attempts",row.attempts).toString(2)) }
     var reviewed by remember(row.id) { mutableStateOf(false) }
     var valid by remember { mutableStateOf(true) }
-    LedgerAlertDialog(onDismissRequest=onClose,title={ Text(tr(R.string.sample_fixture)) },text={
-        Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    LedgerTaskDialog(onDismissRequest=onClose,title={ Text(tr(R.string.sample_fixture)) },text={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(tr(R.string.sample_fixture_help))
             Text(tr(R.string.sample_fixture_app_version),style=MaterialTheme.typography.bodySmall)
             OutlinedTextField(json,{ json=it.take(200000); reviewed=false; valid=true },modifier=Modifier.fillMaxWidth(),minLines=8,isError=!valid)

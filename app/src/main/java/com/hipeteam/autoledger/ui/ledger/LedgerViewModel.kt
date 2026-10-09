@@ -26,6 +26,11 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     private val sharing = SharingStarted.WhileSubscribed(5000)
     val zone = settings.reportingZone.stateIn(viewModelScope,sharing,"Asia/Ho_Chi_Minh")
     val amountsHidden = settings.amountsHidden.stateIn(viewModelScope,sharing,true)
+    val separateCards = settings.separateCards.stateIn(viewModelScope,sharing,false)
+    fun setSeparateCards(value: Boolean) = task(success = null) {
+        settings.setSeparateCards(value)
+        setFilter(filter.value.copy(account = "",page = 0))
+    }
     fun setAmountsHidden(value: Boolean) = task(success = null) { settings.setAmountsHidden(value) }
     private val mutableRange = MutableStateFlow(ReportRange(date = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
     val range = mutableRange.asStateFlow()
@@ -54,7 +59,7 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     val ruleReadState = ledger.rules.readCatalog(catalogRetry).stateIn(viewModelScope,sharing,CatalogReadState())
     val categories = categoryReadState.map { it.values }.stateIn(viewModelScope,sharing,emptyList())
     val rules = ruleReadState.map { it.values }.stateIn(viewModelScope,sharing,emptyList())
-    val accountReadState = ledger.accounts.readCatalog(catalogRetry).stateIn(viewModelScope,sharing,CatalogReadState())
+    val accountReadState = settings.separateCards.flatMapLatest { ledger.accountGroups(it).readCatalog(catalogRetry) }.stateIn(viewModelScope,sharing,CatalogReadState())
     val recurringReadState = ledger.planning.recurring.readCatalog(catalogRetry).stateIn(viewModelScope,sharing,CatalogReadState())
     val budgetReadState = combine(range,zone) { range,zone -> YearMonth.from(range.date) to ZoneId.of(zone) }
         .flatMapLatest { (month,zone) -> ledger.planning.budgetProgress(month,zone).readCatalog(catalogRetry) }
@@ -130,7 +135,9 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
                 if (!selectionEdited) {
                     saved.month?.let { mutableMonth.value = YearMonth.parse(it) }
                     if(saved.month != null || saved.anchor != null) mutableRange.value = ReportRange(ReportPeriod.valueOf(saved.period),saved.anchor?.let(LocalDate::parse) ?: month.value.atDay(1),saved.customEnd?.let(LocalDate::parse) ?: month.value.atDay(1))
-                    mutableFilter.value = saved.filter
+                    val selectedAccount = saved.filter.account
+                    val appAccount = if(!settings.separateCards.first()) ledger.appAccountKey(selectedAccount) else selectedAccount
+                    if(!selectionEdited) mutableFilter.value = saved.filter.copy(account = appAccount)
                 }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { mutableMessage.value = tr(R.string.selection_restore_failed) }
             combine(month,filter,range) { m,f,r -> com.hipeteam.autoledger.settings.LedgerSelection(m.toString(),f,r.period.name,r.date.toString(),r.endDate.toString()) }

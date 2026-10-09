@@ -15,6 +15,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,7 +42,7 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
             TextButton(onClick = onBack) { Text(tr(R.string.ui_quay_lai_giao_dich)) }
             if(showTitle) Text(tr(R.string.ui_thong_bao_can_kiem_tra),style = MaterialTheme.typography.headlineSmall)
             Text(tr(R.string.ui_xac_nhan_noi_dung_truoc_khi_ghi),style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !dismissed,onClick = { capture.showDismissed(false) },label = { Text(tr(R.string.ui_can_kiem_tra, count)) })
                 FilterChip(selected = dismissed,onClick = { capture.showDismissed(true) },label = { Text(tr(R.string.ui_a_bo_qua)) })
             }
@@ -59,8 +61,8 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
             Card(onClick = { capture.openReview(raw.id) },enabled = !busy,modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(sourceLabel(raw.source),style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
+                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(notificationSourceName(raw.packageName,raw.source),style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
                         Text(if(dismissed) tr(R.string.ui_a_bo_qua) else tr(R.string.ui_chua_ghi_nhan),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(raw.title?.ifBlank { null } ?: tr(R.string.ui_thong_bao, raw.id),style = MaterialTheme.typography.titleMedium)
@@ -73,9 +75,11 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
         }
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween,verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { capture.changeReviewPage(page-1) },enabled = page > 0 && !busy) { Text(tr(R.string.ui_trang_truoc)) }
+                IconButton(onClick = { capture.changeReviewPage(page-1) },enabled = page > 0 && !busy,
+                    modifier = Modifier.semantics { contentDescription = tr(R.string.ui_trang_truoc) }) { LedgerIcon(LedgerSymbol.LEFT) }
                 Text(tr(R.string.page_number,page+1))
-                TextButton(onClick = { capture.changeReviewPage(page+1) },enabled = rows.size == 50 && !busy) { Text(tr(R.string.next_page)) }
+                IconButton(onClick = { capture.changeReviewPage(page+1) },enabled = rows.size == 50 && !busy,
+                    modifier = Modifier.semantics { contentDescription = tr(R.string.next_page) }) { LedgerIcon(LedgerSymbol.RIGHT) }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -83,8 +87,31 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
 }
 
 internal fun sourceLabel(source: String) = when(source) { "TPBANK" -> "TPBank"; "MOMO" -> "MoMo"; "VIB" -> "VIB"; "GENERIC" -> tr(R.string.extended_source_label); else -> tr(R.string.ui_nguon_a_chon) }
+
+@Composable
+private fun notificationSourceName(packageName: String,source: String): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication
+    val configured by app.settings.extendedSources.collectAsStateWithLifecycle(initialValue = emptyList())
+    var installedName by remember(packageName) { mutableStateOf<String?>(null) }
+    LaunchedEffect(packageName) {
+        installedName = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { context.packageManager.getApplicationLabel(
+                context.packageManager.getApplicationInfo(packageName,0)).toString() }.getOrNull()
+        }
+    }
+    return configured.firstOrNull { it.packageName == packageName }?.label
+        ?: installedName ?: if(source == "GENERIC" || source == "UNKNOWN") packageName else sourceLabel(source)
+}
 internal fun reviewExplanation(status: String, reason: String?, summary: Boolean) = when {
     summary -> tr(R.string.ui_thong_bao_tong_hop_hay_kiem_tra)
+    reason in listOf("GENERIC_UNCLEAR_AMOUNT","CONFLICTING_LEARNED_RULES") -> tr(R.string.review_reason_amount)
+    reason == "GENERIC_UNCLEAR_DIRECTION" -> tr(R.string.review_reason_direction)
+    reason in listOf("GENERIC_CONFLICTING_DIRECTION","LEARNED_DIRECTION_CONFLICT") -> tr(R.string.review_reason_conflict)
+    reason in listOf("CARD_CREDIT_REQUIRES_REVIEW","CARD_PAYMENT_PURPOSE_UNCLEAR") -> tr(R.string.review_reason_card)
+    reason in listOf("GENERIC_NON_BOOKING_MESSAGE","NON_TRANSACTION","STATEMENT_INFORMATION") -> tr(R.string.review_reason_non_booking)
+    reason == "GENERIC_NO_TRANSACTION_EVIDENCE" -> tr(R.string.review_reason_evidence)
+    reason == "GENERIC_CURRENCY_OR_SUMMARY" -> tr(R.string.review_reason_currency)
     reason == "MANUAL_REVISION_REVIEW" -> tr(R.string.ui_ban_cap_nhat_cua_thong_bao_a)
     status == "PENDING" -> tr(R.string.ui_thong_bao_ang_cho_xu_ly)
     status == "RETRYABLE_ERROR" -> tr(R.string.ui_chua_xu_ly_uoc_co_the_thu)
@@ -128,6 +155,9 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
     busy: Boolean,error: String?,onClose: () -> Unit,onSave: (ManualEntry) -> Unit,onDismiss: (Boolean) -> Unit,onOpenRelated: (Long) -> Unit,onAcceptRelated: () -> Unit,recentIds: List<String> = emptyList(),
     initialDraft: android.os.Bundle? = null,onDraftChange: (android.os.Bundle) -> Unit = {},onLearn: ((ManualEntry) -> Unit)? = null) {
     val raw = review.raw
+    var diagnostics by rememberSaveable(raw.id) { mutableStateOf(false) }
+    var exportSample by rememberSaveable(raw.id) { mutableStateOf(false) }
+    if(exportSample) com.hipeteam.autoledger.ui.transactions.ParserSampleDialog(raw) { exportSample = false }
     val hint = remember(raw.id,raw.rawText) { ReviewSuggestions.from(raw.rawText) }
     val hintedCategory = categories.find { it.enabled && it.id == hint.category }
     val hintedDescription = hintedCategory?.let(::categoryLabel).orEmpty()
@@ -165,9 +195,20 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
     val timestamp = if(customTime) ManualEntryValues.time(date,time,zone) else null
     val canSave = !busy && type.isNotEmpty() && magnitude != null && direction.isNotEmpty() && (!customTime || timestamp != null) && (type != "TRANSFER" || ownsAccounts)
     val isDismissed = raw.reviewState == "DISMISSED"
-    LedgerAlertDialog(onDismissRequest = { if(!busy) onClose() },title = { Text(if(isDismissed) tr(R.string.ui_thong_bao_a_bo_qua) else tr(R.string.ui_xac_nhan_giao_dich)) },text = {
-        Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${sourceLabel(raw.source)} • ${received.format(DateTimeFormatter.ofPattern(tr(R.string.notification_date_pattern),com.hipeteam.autoledger.i18n.AppText.locale()))}",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) onClose() },title = { Text(if(isDismissed) tr(R.string.ui_thong_bao_a_bo_qua) else tr(R.string.ui_xac_nhan_giao_dich)) },text = {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${notificationSourceName(raw.packageName,raw.source)} • ${received.format(DateTimeFormatter.ofPattern(tr(R.string.notification_date_pattern),com.hipeteam.autoledger.i18n.AppText.locale()))}",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall)
+            Text(tr(R.string.review_detected_fields,
+                hint.amount?.let(::money) ?: tr(R.string.review_unknown),
+                hint.type?.let(::typeLabel) ?: tr(R.string.review_unknown)),style = MaterialTheme.typography.bodySmall)
+            if(hint.category == null) Text(tr(R.string.review_purpose_missing),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { diagnostics = !diagnostics }) { Text(tr(R.string.review_diagnostics)) }
+            if(diagnostics) {
+                SelectionContainer { Text(tr(R.string.review_diagnostic_values,raw.packageName,raw.source,
+                    raw.parseStatus,raw.reason ?: "—",raw.parserVersion?.toString() ?: "—",raw.attempts),style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = { exportSample = true },enabled = !busy) { Text(tr(R.string.sample_fixture)) }
+            }
             if(!expandedRaw) Text(raw.bigText?.takeIf(String::isNotBlank) ?: raw.text?.takeIf(String::isNotBlank) ?: raw.rawText,
                 maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
             if(expandedRaw) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -175,7 +216,6 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
                     SelectionContainer { Text(raw.rawText,style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            if(isDismissed || raw.groupSummary || review.relatedTransaction != null) Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall)
             if(!isDismissed && review.relatedTransaction == null) {
                 if(dismissConfirm) {
                     Text(tr(R.string.ui_bo_qua_thong_bao_nay_no_se),style = MaterialTheme.typography.bodySmall)
@@ -216,7 +256,7 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
                     direction = when(it) { "EXPENSE" -> "DEBIT"; "INCOME","REFUND" -> "CREDIT"; else -> "" }
                 }
                 if(type == "TRANSFER") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(direction == "CREDIT",{ direction = "CREDIT" },label = { Text(tr(R.string.ui_tien_vao)) })
                         FilterChip(direction == "DEBIT",{ direction = "DEBIT" },label = { Text(tr(R.string.ui_tien_ra)) })
                     }
@@ -301,9 +341,9 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     },confirmButton = {
-        if(isDismissed) TextButton(onClick = { onDismiss(false) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_e_kiem_tra)) }
-        else if(review.relatedTransaction != null) TextButton(onClick = onAcceptRelated,enabled = !busy) { Text(tr(R.string.ui_a_kiem_tra_giu_giao_dich)) }
-        else if(!raw.groupSummary) TextButton(onClick = {
+        if(isDismissed) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = { onDismiss(false) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_e_kiem_tra)) }
+        else if(review.relatedTransaction != null) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = onAcceptRelated,enabled = !busy) { Text(tr(R.string.ui_a_kiem_tra_giu_giao_dich)) }
+        else if(!raw.groupSummary) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = {
             onSave(ManualEntry(type,direction,requireNotNull(magnitude),category,description,timestamp,ownsAccounts))
         },enabled = canSave) { Text(tr(R.string.ui_xac_nhan_ghi_nhan)) }
     },dismissButton = { TextButton(onClick = onClose,enabled = !busy) { Text(tr(R.string.ui_e_sau)) } })

@@ -64,23 +64,25 @@ internal fun CatalogScreen(vm: LedgerViewModel) {
         }
         items(visibleCategories,key = { it.id }) { c ->
             Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.padding(12.dp),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Surface(shape = MaterialTheme.shapes.small,color = if(c.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-                        Box(Modifier.size(40.dp),contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            LedgerIcon(categorySymbol(c.id),color = MaterialTheme.colorScheme.primary)
+                Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        CategoryAvatar(c.id)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(categoryLabel(c),style = MaterialTheme.typography.titleMedium)
+                            Text(if(c.isDefault) tr(R.string.ui_mac_inh) else tr(R.string.ui_tuy_chinh),style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) { Text(categoryLabel(c),style = MaterialTheme.typography.titleMedium); Text(if(c.isDefault) tr(R.string.ui_mac_inh) else tr(R.string.ui_tuy_chinh),style = MaterialTheme.typography.bodySmall) }
-                    if(!c.isDefault) TextButton(onClick = { editingId = c.id },enabled = !busy) { Text(tr(R.string.ui_oi_ten)) }
-                    TextButton(onClick = { if(c.enabled) pendingDisableId = c.id else vm.enableCategory(c) },enabled = !busy) { Text(if(c.enabled) tr(R.string.ui_an) else tr(R.string.ui_bat)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if(!c.isDefault) TextButton(onClick = { editingId = c.id },enabled = !busy) { Text(tr(R.string.ui_oi_ten)) }
+                        TextButton(onClick = { if(c.enabled) pendingDisableId = c.id else vm.enableCategory(c) },enabled = !busy) { Text(if(c.enabled) tr(R.string.ui_an) else tr(R.string.ui_bat)) }
+                    }
                 }
             }
         }
         item {
             HorizontalDivider()
             Text(tr(R.string.ui_quy_tac_tu_ong),style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { newRule = true },enabled = !busy && categoriesReady && rulesReady && categories.any { it.enabled }) { Text(tr(R.string.ui_them_quy_tac)) }
                 OutlinedButton(onClick = { apply = true },enabled = !busy && categoriesReady && rulesReady) { Text(tr(R.string.ui_ap_dung_lich_su)) }
             }
@@ -93,7 +95,7 @@ internal fun CatalogScreen(vm: LedgerViewModel) {
                     Text(tr(R.string.ui_uu_tien, categories.find { it.id == rule.categoryId }?.let(::categoryLabel).orEmpty(), rule.source ?: tr(R.string.ui_moi_nguon), rule.priority))
                     val categoryEnabled = categories.any { it.id == rule.categoryId && it.enabled }
                     if(categoriesReady && !categoryEnabled) Text(tr(R.string.rule_hidden_category),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { editingRuleId = rule.id },enabled = !busy && categoryEnabled) { Text(tr(R.string.edit_rule)) }
                         TextButton(onClick = { vm.rule(rule.copy(enabled = !rule.enabled)) },enabled = !busy && categoryEnabled) { Text(if(rule.enabled) tr(R.string.ui_tat) else tr(R.string.ui_bat)) }
                         TextButton(onClick = { vm.deleteRule(rule.id) },enabled = !busy) { Text(tr(R.string.ui_xoa_quy_tac)) }
@@ -110,7 +112,7 @@ internal fun CatalogScreen(vm: LedgerViewModel) {
             onSave = { vm.category(editingId,name) },saveLabel = tr(R.string.ui_luu),canSave = name.isNotBlank() && categoriesReady,
             title = { Text(if(editingId == null) tr(R.string.ui_danh_muc_moi) else tr(R.string.ui_oi_ten_danh_muc)) },
             text = { enabled ->
-                OutlinedTextField(name,{ name = it.take(80) },label = { Text(tr(R.string.ui_ten_danh_muc)) },singleLine = true,enabled = enabled)
+                OutlinedTextField(name,{ name = it.take(80) },label = { Text(tr(R.string.ui_ten_danh_muc)) },singleLine = true,enabled = enabled,modifier = Modifier.fillMaxWidth())
                 if(categoryState.status == CatalogReadStatus.ERROR) CatalogReadError(vm::retryCatalog)
             })
     }
@@ -138,7 +140,7 @@ private fun RuleDialog(categories: List<CategoryEntity>,catalogReady: Boolean,re
         onSave = { vm.saveRule(CategoryRuleEntity(id = editing?.id ?: 0,enabled = editing?.enabled ?: true,categoryId = category,pattern = pattern,operator = operator,source = source.ifEmpty { null },priority = priority)) },
         saveLabel = tr(R.string.ui_luu_quy_tac),canSave = catalogReady && pattern.isNotBlank() && categories.any { it.id == category },
         title = { Text(tr(if(editing == null) R.string.ui_quy_tac_moi else R.string.edit_rule)) },text = { enabled ->
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr(R.string.rule_template_help),style = MaterialTheme.typography.bodySmall)
             Choice(tr(R.string.rule_template),"",listOf("" to tr(R.string.select_option),"coffee" to tr(R.string.template_coffee),"grab" to tr(R.string.template_transport),"salary" to tr(R.string.template_salary)),enabled = enabled) { template ->
                 if(template.isNotEmpty()) {
@@ -147,7 +149,7 @@ private fun RuleDialog(categories: List<CategoryEntity>,catalogReady: Boolean,re
                     if(categories.any { it.id == suggested }) category = suggested
                 }
             }
-            OutlinedTextField(pattern,{ pattern = it.take(200) },label = { Text(tr(R.string.ui_noi_dung_mo_ta)) },enabled = enabled)
+            OutlinedTextField(pattern,{ pattern = it.take(200) },label = { Text(tr(R.string.ui_noi_dung_mo_ta)) },enabled = enabled,modifier = Modifier.fillMaxWidth())
             Choice(tr(R.string.ui_so_khop),operator,listOf("CONTAINS" to tr(R.string.ui_chua),"EQUALS" to tr(R.string.ui_bang)),enabled = enabled) { operator = it }
             Choice(tr(R.string.ui_danh_muc),category,categories.map { it.id to categoryLabel(it) },enabled = enabled && catalogReady) { category = it }
             Choice(tr(R.string.ui_nguon),source,listOf("" to tr(R.string.ui_tat_ca),"TPBANK" to "TPBank","VIB" to "VIB","MOMO" to "MoMo","GENERIC" to tr(R.string.extended_source_label)),enabled = enabled) { source = it }

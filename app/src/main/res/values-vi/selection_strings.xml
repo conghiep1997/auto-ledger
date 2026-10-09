@@ -35,7 +35,6 @@
     <string name="select_source_app">Ứng dụng trên điện thoại</string>
     <string name="source_app_help">Chọn ứng dụng đúng với ngân hàng này, rồi nhấn Bật / Lưu. Danh sách dựa trên tên ứng dụng, không xác minh nhà phát hành.</string>
     <string name="source_no_app">Chưa tìm thấy ứng dụng phù hợp. Cài ứng dụng ngân hàng rồi tải lại danh sách, hoặc dùng thiết lập nâng cao.</string>
-    <string name="source_refresh">Tải lại danh sách ứng dụng</string>
     <string name="source_advanced">Thiết lập package nâng cao</string>
     <string name="source_official_momo">MoMo — ứng dụng chính thức</string>
     <string name="parser_version_choice">Phiên bản xử lý cũ hơn</string>

@@ -1,7 +1,15 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val releaseSigningFile = rootProject.file(".android-local/release-signing.properties")
+val releaseSigning = Properties().apply {
+    if (releaseSigningFile.exists()) releaseSigningFile.inputStream().use { load(it) }
 }
 
 android {
@@ -14,14 +22,32 @@ android {
         applicationId = "com.hipeteam.autoledger"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 11
+        versionName = "1.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (releaseSigningFile.exists()) {
+                storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -38,9 +64,19 @@ android {
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     bundle { language { enableSplit = false } }
+}
+
+tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+    val signingPropertiesPath = releaseSigningFile.absolutePath
+    doFirst {
+        check(File(signingPropertiesPath).exists()) {
+            "Release signing is missing. Run python scripts/setup-release-signing.py first."
+        }
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

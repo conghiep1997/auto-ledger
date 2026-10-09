@@ -1,14 +1,13 @@
 <resources>
     <string name="planning_title">Ngân sách và khoản định kỳ</string>
-    <string name="planning_back">Quay lại</string>
-    <string name="planning_help">Lập kế hoạch chi tiêu. Các khoản định kỳ chỉ ghi vào sổ khi bạn xác nhận.</string>
+    <string name="planning_help">Đặt ngân sách và quản lý khoản định kỳ.</string>
     <string name="planning_budget">Ngân sách tháng</string>
     <string name="planning_add_budget">Đặt ngân sách</string>
     <string name="planning_overall">Tổng / không chọn danh mục</string>
     <string name="planning_remaining">Còn lại</string>
     <string name="planning_delete">Xóa kế hoạch</string>
     <string name="planning_recurring">Khoản định kỳ</string>
-    <string name="planning_confirm_help">Kiểm tra lịch sử trước khi xác nhận để tránh ghi trùng giao dịch đã nhận từ ngân hàng. Bỏ qua kỳ không phát sinh.</string>
+    <string name="planning_confirm_help">Kiểm tra lịch sử trước khi xác nhận để tránh ghi trùng.</string>
     <string name="planning_add_recurring">Thêm khoản định kỳ</string>
     <string name="planning_confirm">Đã phát sinh — ghi vào sổ</string>
     <string name="planning_skip">Bỏ qua kỳ này</string>
@@ -16,7 +15,7 @@
     <string name="planning_month">Tháng</string>
     <string name="planning_year">Năm</string>
     <string name="planning_save">Lưu</string>
-    <string name="planning_amount">Số tiền VND (chỉ chữ số)</string>
+    <string name="planning_amount">Số tiền (VND)</string>
     <string name="planning_name">Tên khoản</string>
     <string name="planning_date">Ngày đến hạn (YYYY-MM-DD)</string>
     <string name="planning_expense">Chi tiêu</string>

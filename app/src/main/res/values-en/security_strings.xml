@@ -3,7 +3,6 @@
     <string name="chart_show_less">Show fewer categories</string>
     <string name="chart_show_all">Show all categories</string>
     <string name="capture_write_failed">Could not save a notification. Check storage and verify the transaction in the source app.</string>
-    <string name="capture_queue_full">Notifications arrived too quickly: some were not saved. Verify transactions in the source app; dismissed notifications may not be recoverable.</string>
     <string name="security_title">App protection</string>
     <string name="security_lock">Lock when leaving the app</string>
     <string name="security_screen">Block screenshots and screen recording</string>

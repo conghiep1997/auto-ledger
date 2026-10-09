@@ -3,7 +3,6 @@
     <string name="chart_show_less">Thu gọn danh mục</string>
     <string name="chart_show_all">Xem tất cả danh mục</string>
     <string name="capture_write_failed">Không lưu được thông báo. Kiểm tra dung lượng và kiểm tra giao dịch trong ứng dụng nguồn.</string>
-    <string name="capture_queue_full">Thông báo đến quá nhanh: có thông báo chưa được lưu. Kiểm tra giao dịch trong ứng dụng nguồn; thông báo đã đóng có thể không khôi phục được.</string>
     <string name="security_title">Bảo vệ ứng dụng</string>
     <string name="security_lock">Khóa khi rời ứng dụng</string>
     <string name="security_screen">Chặn chụp và ghi màn hình</string>

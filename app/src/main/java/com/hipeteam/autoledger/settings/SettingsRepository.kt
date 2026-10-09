@@ -9,6 +9,37 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val Context.ledgerSettings by preferencesDataStore("source_settings")
 class SettingsRepository(private val context: Context) {
+    private val separateCardsKey = booleanPreferencesKey("separate_cards")
+    val separateCards = context.ledgerSettings.data.map { it[separateCardsKey] ?: false }.distinctUntilChanged()
+    suspend fun setSeparateCards(value: Boolean) { context.ledgerSettings.edit { it[separateCardsKey] = value } }
+    private val setupSeenKey = booleanPreferencesKey("source_setup_seen")
+    val sourceSetupDismissed = context.ledgerSettings.data.map { it[setupSeenKey] ?: false }.distinctUntilChanged()
+    val sourceSetupPrompt = context.ledgerSettings.data.map { prefs ->
+        prefs[setupSeenKey] != true && TransactionSource.entries.none { !prefs[key(it)].isNullOrBlank() } &&
+            com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(prefs[extendedKey]).isEmpty()
+    }.distinctUntilChanged()
+    suspend fun dismissSourceSetup() { setSourceSetupDismissed(true) }
+    suspend fun setSourceSetupDismissed(value: Boolean) { context.ledgerSettings.edit { it[setupSeenKey] = value } }
+    suspend fun addSourceApps(apps: List<com.hipeteam.autoledger.source.InstalledSourceApp>) {
+        require(apps.isNotEmpty() && apps.size <= 50 && apps.map { it.packageName }.distinct().size == apps.size)
+        context.ledgerSettings.edit { prefs ->
+            val extended = com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(prefs[extendedKey]).toMutableList()
+            for (app in apps) {
+                val existing = extended.indexOfFirst { it.packageName == app.packageName }
+                if (existing >= 0) { extended[existing] = extended[existing].copy(enabled = true); continue }
+                if (TransactionSource.entries.any { prefs[key(it)] == app.packageName }) continue
+                val suggested = listOf(TransactionSource.TPBANK,TransactionSource.VIB,TransactionSource.MOMO)
+                    .firstOrNull { com.hipeteam.autoledger.source.matchesSourceApp(it,app) }
+                val source = com.hipeteam.autoledger.source.ExtendedSource(app.packageName,app.label.ifBlank { app.packageName }.take(80),
+                    com.hipeteam.autoledger.source.suggestedSourceKind(app) ?: com.hipeteam.autoledger.transaction.model.AccountType.BANK_ACCOUNT)
+                source.validate()
+                if (suggested != null && prefs[key(suggested)].isNullOrBlank()) prefs[key(suggested)] = app.packageName
+                else extended.add(source)
+            }
+            prefs[extendedKey] = com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(extended)
+            prefs[setupSeenKey] = true
+        }
+    }
     private val extendedKey = stringPreferencesKey("extended_sources")
     val extendedSources = context.ledgerSettings.data.map {
         com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(it[extendedKey])

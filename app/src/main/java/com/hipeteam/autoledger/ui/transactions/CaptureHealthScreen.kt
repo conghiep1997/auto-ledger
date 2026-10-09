@@ -20,6 +20,7 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
     val sources by vm.sources.collectAsStateWithLifecycle()
     val extended by vm.extendedSources.collectAsStateWithLifecycle()
     val connected by vm.captureConnected.collectAsStateWithLifecycle()
+    val waiting by vm.captureWaiting.collectAsStateWithLifecycle()
     val status by vm.captureStatus.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val canCancel by vm.canCancel.collectAsStateWithLifecycle()
@@ -31,12 +32,15 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { DebugDiagnosticsPanel() }
         item { TextButton(onClick = onBack) { Text(tr(R.string.ui_quay_lai_cai_at)) }; if(showTitle) Text(tr(R.string.health_title),style = MaterialTheme.typography.headlineSmall) }
         item {
             Text(tr(if(access) R.string.ui_quyen_truy_cap_a_uoc_cap else R.string.ui_can_cap_quyen_truy_cap_notification))
             Text(tr(if(connected) R.string.health_connected else R.string.health_disconnected))
             Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(status))
+            Text(tr(R.string.compat_intake_waiting,waiting))
             OutlinedButton(onClick = openAccess) { Text(tr(R.string.ui_mo_cai_at_quyen)) }
+            DeviceCompatibilityHelp(access)
             Text(tr(R.string.health_sources,sources.values.count { it.isNotBlank() } + extended.count { it.enabled }))
             sources.filterValues { it.isNotBlank() }.forEach { (source,name) -> Text("${source.name}: $name",style = MaterialTheme.typography.bodySmall) }
             extended.filter { it.enabled }.forEach { Text("${it.label}: ${it.packageName}",style = MaterialTheme.typography.bodySmall) }

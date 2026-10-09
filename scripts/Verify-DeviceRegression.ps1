@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $reportDirectory = Join-Path $projectRoot 'app/build/reports/device-acceptance'
 New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
-$runner = 'com.hipeteam.autoledger.test/androidx.test.runner.AndroidJUnitRunner'
+$runner = 'com.hipeteam.autoledger.debug.test/androidx.test.runner.AndroidJUnitRunner'
 $processClass = 'com.hipeteam.autoledger.InterruptedRestoreProcessTest'
 
 function Invoke-Instrumentation([string[]]$RunnerArguments, [string]$ReportName) {
@@ -33,8 +33,8 @@ if (-not $ProcessRecoveryOnly) {
 }
 # These acceptance steps require distinct app processes and must not run as ordinary suite tests.
 Invoke-Instrumentation @('-e', 'class', "$processClass#prepareInterruptedRestore") 'restore-process-prepare.txt'
-& $Adb -s $Serial shell am force-stop com.hipeteam.autoledger
+& $Adb -s $Serial shell am force-stop com.hipeteam.autoledger.debug
 if ($LASTEXITCODE -ne 0) { throw 'Could not stop AutoLedger' }
-& $Adb -s $Serial shell am start -W -n com.hipeteam.autoledger/.MainActivity
+& $Adb -s $Serial shell am start -W -n com.hipeteam.autoledger.debug/com.hipeteam.autoledger.MainActivity
 if ($LASTEXITCODE -ne 0) { throw 'Could not relaunch AutoLedger' }
 Invoke-Instrumentation @('-e', 'class', "$processClass#assertRecoveryAfterProcessRestart") 'restore-process-assert.txt'

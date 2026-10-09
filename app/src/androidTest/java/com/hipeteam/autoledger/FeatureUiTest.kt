@@ -18,7 +18,8 @@ class FeatureUiTest {
         compose.onNodeWithText(compose.activity.getString(R.string.health_title)).performScrollTo().performClick()
         val label = compose.activity.getString(R.string.health_stored,0L).substringBefore(':')
         compose.waitUntil(10000) { compose.onAllNodes(hasText(label,substring=true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(compose.activity.getString(R.string.health_help)).performScrollTo().assertIsDisplayed()
+        compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(compose.activity.getString(R.string.health_help)))
+        compose.onNodeWithText(compose.activity.getString(R.string.health_help)).assertIsDisplayed()
     }
     @Test fun destinationResultSurvivesLockedScreenDisposalBeforePasswordEntry() {
         val visible = androidx.compose.runtime.mutableStateOf(true)
@@ -66,6 +67,39 @@ class FeatureUiTest {
         compose.onAllNodesWithText(compose.activity.getString(R.string.backup_create)).filter(hasClickAction()).onFirst().assertIsNotEnabled()
         compose.onNodeWithText(compose.activity.getString(R.string.backup_confirm_password)).performTextInput("synthetic-long-password")
         compose.onAllNodesWithText(compose.activity.getString(R.string.backup_create)).filter(hasClickAction()).onFirst().assertIsEnabled()
+    }
+    @Test fun restoreFileSurvivesSavedCompositionRecreationWithoutSavingPassword() {
+        val visible = androidx.compose.runtime.mutableStateOf(true)
+        var requestCode = -1
+        val registry = object : androidx.activity.result.ActivityResultRegistry() {
+            override fun <I,O> onLaunch(code: Int,contract: androidx.activity.result.contract.ActivityResultContract<I,O>,
+                input: I,options: androidx.core.app.ActivityOptionsCompat?) { requestCode = code }
+        }
+        val owner = object : androidx.activity.result.ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val app = compose.activity.application as AutoLedgerApplication
+        val ledger = com.hipeteam.autoledger.ui.ledger.LedgerViewModel(app.ledger,app.notifications,app.settings,app.backup)
+        val capture = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,androidx.lifecycle.SavedStateHandle())
+        compose.runOnUiThread { compose.activity.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides owner) {
+                val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                if(visible.value) holder.SaveableStateProvider("ledger") {
+                    com.hipeteam.autoledger.ui.ledger.LedgerScreen(ledger,capture,{false},{})
+                }
+            }
+        } }
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_cai_at),useUnmergedTree=true).performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(compose.activity.getString(R.string.backup_restore)))
+        compose.onNodeWithText(compose.activity.getString(R.string.backup_restore)).performClick()
+        compose.runOnUiThread { registry.dispatchResult(requestCode,android.app.Activity.RESULT_OK,
+            android.content.Intent().setData(android.net.Uri.parse("content://synthetic/restore.albk"))) }
+        compose.onNodeWithText(compose.activity.getString(R.string.backup_password)).performTextInput("temporary-password")
+        compose.runOnUiThread { visible.value = false }
+        compose.waitForIdle()
+        compose.runOnUiThread { visible.value = true }
+        compose.onNodeWithText(compose.activity.getString(R.string.backup_password)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertTextEquals(compose.activity.getString(R.string.backup_password),"")
     }
 }
 

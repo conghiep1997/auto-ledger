@@ -18,13 +18,15 @@ import androidx.activity.compose.BackHandler
 internal enum class SettingsPage { MAIN, CATALOG, ACCOUNTS, HEALTH, SOURCES }
 
 @Composable
-internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasAccess: () -> Boolean,openAccess: () -> Unit,page: SettingsPage,onPageChange: (SettingsPage) -> Unit,onBackup: () -> Unit,onRestore: () -> Unit,onExport: () -> Unit) {
+internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasAccess: () -> Boolean,openAccess: () -> Unit,page: SettingsPage,onPageChange: (SettingsPage) -> Unit,onBackup: () -> Unit,onRestore: () -> Unit,
+    requestSourcePicker: Boolean = false,onSourcePickerShown: () -> Unit = {},onAccountHistory: (() -> Unit)? = null,onExport: () -> Unit) {
     var deleteAll by rememberSaveable { mutableStateOf(false) }
     var cleanup by rememberSaveable { mutableStateOf(false) }
     var zoneDialog by rememberSaveable { mutableStateOf(false) }
     val zone by vm.zone.collectAsStateWithLifecycle()
     val retention by vm.retention.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val separateCards by vm.separateCards.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
     val language = if(localeManager.applicationLocales.isEmpty) "" else localeManager.applicationLocales[0].language
@@ -37,7 +39,7 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
         return
     }
     if(page == SettingsPage.ACCOUNTS) {
-        AccountsScreen(vm,capture,showTitle = false) { onPageChange(SettingsPage.MAIN) }
+        AccountsScreen(vm,capture,showTitle = false,onOpenHistory = onAccountHistory) { onPageChange(SettingsPage.MAIN) }
         return
     }
     if(page == SettingsPage.HEALTH) {
@@ -47,12 +49,19 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
     if(page == SettingsPage.SOURCES) {
         Column(Modifier.fillMaxSize()) {
             TextButton(onClick = { onPageChange(SettingsPage.MAIN) }) { Text(tr(R.string.ui_quay_lai_cai_at)) }
-            IngestionScreen(capture,Modifier.weight(1f),hasAccess,openAccess)
+            IngestionScreen(capture,Modifier.weight(1f),hasAccess,openAccess,requestSourcePicker,onSourcePickerShown,onHealth = { onPageChange(SettingsPage.HEALTH) },separateCards = separateCards,onSeparateCardsChange = vm::setSeparateCards)
         }
         return
     }
     LazyColumn(Modifier.fillMaxSize().testTag("settings-list").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
+        item {
+            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr(R.string.ui_nguon_quyen_notification),style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { onPageChange(SettingsPage.SOURCES) }) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
+                OutlinedButton(onClick = { onPageChange(SettingsPage.HEALTH) }) { Text(tr(R.string.health_title)) }
+            } }
+        }
         item {
             val activity = context as? com.hipeteam.autoledger.MainActivity
             if (activity != null) SettingsSection {
@@ -71,21 +80,12 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
         }
         item {
             SettingsSection {
-                Text(tr(R.string.language),style = MaterialTheme.typography.titleMedium)
                 Choice(tr(R.string.language),language,listOf("" to tr(R.string.language_system),"vi" to "Tiếng Việt","en" to "English")) {
                     localeManager.applicationLocales = android.os.LocaleList.forLanguageTags(it)
                 }
                 Text(tr(R.string.language_help),style = MaterialTheme.typography.bodySmall)
                 Text(tr(R.string.notification_language_help),style = MaterialTheme.typography.bodySmall)
             }
-        }
-        item {
-            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr(R.string.ui_nguon_quyen_notification),style = MaterialTheme.typography.titleMedium)
-                Text(tr(R.string.extended_settings_help))
-                Button(onClick = { onPageChange(SettingsPage.SOURCES) }) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
-                OutlinedButton(onClick = { onPageChange(SettingsPage.HEALTH) }) { Text(tr(R.string.health_title)) }
-            } }
         }
         item {
             SettingsSection {

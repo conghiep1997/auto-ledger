@@ -161,7 +161,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Thêm danh mục").performClick()
         compose.onNodeWithText("Danh mục mới").assertIsDisplayed()
         compose.onNodeWithText("Tên danh mục").performTextInput("Test custom")
-        compose.onNodeWithText("Hủy").performClick()
+        compose.onNodeWithContentDescription(com.hipeteam.autoledger.i18n.tr(R.string.ui_huy)).performClick()
         compose.onNodeWithText("Danh mục mới").assertDoesNotExist()
     }
     @Test fun categoryChartShowsSharesAndKeepsRefundsSeparate() {
@@ -196,7 +196,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Thiết lập nguồn / xem mẫu").assertIsDisplayed()
         screenshot("settings")
         compose.onNodeWithText("Thiết lập nguồn / xem mẫu").performClick()
-        compose.onNodeWithText("Thiết lập notification").assertIsDisplayed()
+        compose.onNodeWithTag("screen-title").assertIsDisplayed().assertTextEquals(com.hipeteam.autoledger.i18n.tr(R.string.source_manager_title))
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         screenshot("sources")
     }

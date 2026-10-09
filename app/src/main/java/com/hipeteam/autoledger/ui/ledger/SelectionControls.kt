@@ -65,19 +65,21 @@ internal fun SearchableChoice(label: String,value: String,options: List<Pair<Str
     }
     if(open) {
         var search by rememberSaveable { mutableStateOf("") }
-        var searching by rememberSaveable { mutableStateOf(false) }
-        val visible = remember(search,options) { options.filter { it.second.contains(search,true) || it.first.contains(search,true) } }
-        LedgerAlertDialog(onDismissRequest = { open = false },title = { Text(label) },text = {
-            Column {
-                TextButton(onClick = { searching = !searching; if(!searching) search = "" }) { Text(tr(R.string.search_options)) }
-                if(searching) OutlinedTextField(search,{ search = it.take(100) },label = { Text(tr(R.string.search_options)) },singleLine = true)
-                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+        val visible = remember(search,options) {
+            val words = com.hipeteam.autoledger.source.sourceSearchText(search).trim().split(Regex("\\s+"))
+            options.filter { option -> words.all { com.hipeteam.autoledger.source.sourceSearchText("${option.second} ${option.first}").contains(it) } }
+        }
+        LedgerTaskDialog(scrollContent = false,onDismissRequest = { open = false },title = { Text(label) },text = {
+            Column(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(search,{ search = it.take(100) },label = { Text(tr(R.string.search_options)) },singleLine = true,
+                    leadingIcon = { LedgerIcon(LedgerSymbol.SEARCH) },modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.weight(1f)) {
                     items(visible,key = { it.first }) { (id,name) ->
-                        TextButton(onClick = { onSelect(id); open = false },modifier = Modifier.fillMaxWidth()) { Text(if(id == value) "✓ $name" else name) }
+                        TextButton(onClick = { onSelect(id); open = false },modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if(id == value) "✓ $name" else name) }
                     }
                     if(visible.isEmpty()) item { Text(tr(R.string.no_options)) }
                 }
             }
-        },confirmButton = {},dismissButton = { TextButton(onClick = { open = false }) { Text(tr(R.string.ui_huy)) } })
+        },confirmButton = {},dismissButton = {})
     }
 }

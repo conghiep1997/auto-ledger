@@ -46,7 +46,7 @@ data class RawNotificationEntity(
         if (textLines.isEmpty()) emptyList() else textLines.split("\n"), groupKey, groupSummary)
 }
 
-@Entity(tableName = "transactions", indices = [Index(value = ["identity"], unique = true), Index("transactionTime"), Index(value = ["source", "accountIdentifier"]), Index("category"), Index(value = ["manualEventIdentity"], unique = true)])
+@Entity(tableName = "transactions", indices = [Index(value = ["identity"], unique = true), Index("transactionTime"), Index(value = ["source", "accountIdentifier"]), Index("category"), Index(value = ["manualEventIdentity"], unique = true), Index("sourcePackage")])
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val identity: String, val source: String, val accountType: String, val accountIdentifier: String?,
@@ -59,6 +59,7 @@ data class TransactionEntity(
     val parsedCategory: String? = null,
     @ColumnInfo(defaultValue = "'PARSER'") val entryOrigin: String = "PARSER",
     val manualEventIdentity: String? = null,
+    val sourcePackage: String? = null,
 ) {
     fun effectiveType() = typeOverride ?: parsedType
     fun summary() = com.hipeteam.autoledger.transaction.model.TransactionSummary(

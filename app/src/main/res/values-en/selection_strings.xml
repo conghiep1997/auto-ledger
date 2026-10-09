@@ -35,7 +35,6 @@
     <string name="select_source_app">App on this phone</string>
     <string name="source_app_help">Choose the app for this bank, then tap Enable / Save. Matches are based on app names and do not verify the publisher.</string>
     <string name="source_no_app">No matching app found. Install your bank app and refresh, or use advanced setup.</string>
-    <string name="source_refresh">Refresh app list</string>
     <string name="source_advanced">Advanced package setup</string>
     <string name="source_official_momo">MoMo — official app</string>
     <string name="parser_version_choice">Processing version older than</string>

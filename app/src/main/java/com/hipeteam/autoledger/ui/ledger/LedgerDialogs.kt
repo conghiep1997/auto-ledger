@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.hipeteam.autoledger.ui.ledger
 
 import com.hipeteam.autoledger.R
@@ -36,8 +38,8 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
     var editNote by rememberSaveable(t.id) { mutableStateOf(false) }
     var showRaw by remember { mutableStateOf(false) }
     val linked = detail.relation != null
-    LedgerAlertDialog(onDismissRequest = { vm.closeDetail() },title = { Text(tr(R.string.ui_giao_dich, t.id)) },text = {
-        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) vm.closeDetail() },title = { Text(tr(R.string.ui_giao_dich, t.id)) },text = {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${t.source} • ${money(t.amount)}",style = MaterialTheme.typography.titleMedium)
             if(t.entryOrigin == "MANUAL") Text(tr(if(t.identity.startsWith("standalone:")) R.string.manual_origin else R.string.ui_do_ban_xac_nhan_tu_thong_bao),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
             if(!t.accountIdentifier.isNullOrBlank()) Text(t.accountIdentifier,style = MaterialTheme.typography.bodySmall)
@@ -57,7 +59,7 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
                     type = it
                     if(t.entryOrigin == "MANUAL") direction = when(it) { "EXPENSE" -> "DEBIT"; "INCOME","REFUND" -> "CREDIT"; else -> direction }
                 }
-                if(t.entryOrigin == "MANUAL" && type == "TRANSFER") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if(t.entryOrigin == "MANUAL" && type == "TRANSFER") FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(direction == "CREDIT",{ direction = "CREDIT" },label = { Text(tr(R.string.ui_tien_vao)) })
                     FilterChip(direction == "DEBIT",{ direction = "DEBIT" },label = { Text(tr(R.string.ui_tien_ra)) })
                 }
@@ -84,7 +86,7 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
             }
             if(localizedMessage?.startsWith(tr(R.string.ui_khong_the)) == true) Text(localizedMessage,color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall)
         }
-    },confirmButton = { if(!linked) TextButton(onClick = { vm.edit(t.id,type,category,description,ignored,if(t.entryOrigin == "MANUAL") parsedAmount else null,ownsAccounts,if(t.entryOrigin == "MANUAL") direction else null,rememberCategory) },enabled = !busy && (t.entryOrigin != "MANUAL" || parsedAmount != null) && (type != "TRANSFER" || ownsAccounts)) { Text(tr(R.string.ui_luu_thay_oi)) } },
+    },confirmButton = { if(!linked) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = { vm.edit(t.id,type,category,description,ignored,if(t.entryOrigin == "MANUAL") parsedAmount else null,ownsAccounts,if(t.entryOrigin == "MANUAL") direction else null,rememberCategory) },enabled = !busy && (t.entryOrigin != "MANUAL" || parsedAmount != null) && (type != "TRANSFER" || ownsAccounts)) { Text(tr(R.string.ui_luu_thay_oi)) } },
         dismissButton = { TextButton(onClick = { vm.closeDetail() }) { Text(tr(R.string.ui_ong)) } })
 }
 
@@ -100,7 +102,7 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
         onSave = { vm.link(first,second) },saveLabel = tr(R.string.ui_xac_nhan_so_huu_ca_hai),
         canSave = first > 0 && second > 0 && first != second,
         title = { Text(tr(R.string.ui_chuyen_giua_tai_khoan_cua_ban)) },text = { enabled ->
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr(R.string.transfer_select_help))
             OutlinedButton(onClick = { choosing = 1 },enabled = enabled,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.transfer_select_out)) }
             if(firstLabel.isNotBlank()) Text(firstLabel)
@@ -116,11 +118,11 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
             vm.transferChoices(if(choosing == 1) 0 else first,page).readCatalog(kotlinx.coroutines.flow.MutableStateFlow(0))
         }
         val state by choices.collectAsStateWithLifecycle(CatalogReadState())
-        LedgerAlertDialog(onDismissRequest = { choosing = 0 },title = { Text(tr(if(choosing == 1) R.string.transfer_select_out else R.string.transfer_select_in)) },text = {
-            Column {
+        LedgerTaskDialog(scrollContent = false,onDismissRequest = { choosing = 0 },title = { Text(tr(if(choosing == 1) R.string.transfer_select_out else R.string.transfer_select_in)) },text = {
+            Column(Modifier.fillMaxSize()) {
                 if(state.status == CatalogReadStatus.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(state.status == CatalogReadStatus.ERROR) { Text(tr(R.string.selection_load_error)); TextButton(onClick = { retry++ }) { Text(tr(R.string.retry_action)) } }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
                     items(state.values.size,key = { state.values[it].id }) { index ->
                         val row = state.values[index]
                         val label = transferLabel(row,zone)
@@ -132,12 +134,12 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
                     }
                     if(state.status == CatalogReadStatus.READY && state.values.isEmpty()) item { Text(tr(R.string.transfer_no_matches)) }
                 }
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { page-- },enabled = page > 0) { Text(tr(R.string.ui_trang_truoc)) }
                     TextButton(onClick = { page++ },enabled = state.status == CatalogReadStatus.READY && state.values.size == 30) { Text(tr(R.string.next_page)) }
                 }
             }
-        },confirmButton = {},dismissButton = { TextButton(onClick = { choosing = 0 }) { Text(tr(R.string.ui_huy)) } })
+        },confirmButton = {},dismissButton = {})
     }
 }
 

@@ -17,6 +17,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class SettingsRepositoryTest {
+    @Test fun appGroupingIsDefaultAndCardPreferencePersists() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val settings = SettingsRepository(context)
+        settings.reset()
+        assertFalse(settings.separateCards.first())
+        settings.setSeparateCards(true)
+        assertTrue(SettingsRepository(context).separateCards.first())
+        settings.setSeparateCards(false)
+        assertFalse(SettingsRepository(context).separateCards.first())
+    }
+    @Test fun bulkAddPreservesExistingBanksAndLearnedRulesAndDoesNotDuplicateSources() = runBlocking {
+        val settings = SettingsRepository(ApplicationProvider.getApplicationContext<Application>())
+        settings.reset()
+        try {
+            val first = com.hipeteam.autoledger.source.InstalledSourceApp("example.first","TPBank")
+            val second = com.hipeteam.autoledger.source.InstalledSourceApp("example.second","TPBank Other")
+            val wallet = com.hipeteam.autoledger.source.InstalledSourceApp("example.wallet","Ví điện tử")
+            settings.addSourceApps(listOf(first))
+            settings.addSourceApps(listOf(first,second,wallet))
+            assertEquals(first.packageName,settings.sources.first()[TransactionSource.TPBANK])
+            assertEquals(2,settings.extendedSources.first().size)
+            val original = settings.extendedSources.first().single { it.packageName == wallet.packageName }.copy(enabled = false,
+                rules = listOf(com.hipeteam.autoledger.source.LearnedNotificationRule("a".repeat(64),"b".repeat(64),com.hipeteam.autoledger.transaction.model.TransactionType.EXPENSE)))
+            settings.saveExtendedSource(original)
+            settings.addSourceApps(listOf(wallet))
+            assertEquals(original.copy(enabled = true),settings.extendedSources.first().single { it.packageName == wallet.packageName })
+            assertFalse(settings.sourceSetupPrompt.first())
+        } finally { settings.reset() }
+    }
+    @Test fun onboardingCanBeDeferredAndInvalidBatchDoesNotPartiallyEnableCapture() = runBlocking {
+        val settings = SettingsRepository(ApplicationProvider.getApplicationContext<Application>())
+        settings.reset()
+        try {
+            assertTrue(settings.sourceSetupPrompt.first())
+            settings.dismissSourceSetup()
+            assertFalse(settings.sourceSetupPrompt.first())
+            val valid = com.hipeteam.autoledger.source.InstalledSourceApp("example.bank","Ngân hàng")
+            try {
+                settings.addSourceApps(listOf(valid,com.hipeteam.autoledger.source.InstalledSourceApp("invalid","Bad")))
+                fail("Invalid batch accepted")
+            } catch (_: IllegalArgumentException) { }
+            assertTrue(settings.extendedSources.first().isEmpty())
+            assertTrue(settings.sources.first().values.all { it.isBlank() })
+        } finally { settings.reset() }
+    }
     @Test fun amountsArePrivateByDefaultAndExplicitVisibilityPersists() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val settings = SettingsRepository(context)

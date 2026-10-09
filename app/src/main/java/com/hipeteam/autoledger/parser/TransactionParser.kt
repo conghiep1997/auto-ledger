@@ -14,3 +14,5 @@ interface TransactionParser {
     val version: Int
     fun parse(notification: NotificationInput): ParseResult
 }
+
+data class ParseAttempt(val result: ParseResult,val parserVersion: Int?)

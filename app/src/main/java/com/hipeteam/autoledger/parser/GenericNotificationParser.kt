@@ -12,7 +12,7 @@ import java.util.Locale
 
 /** Conservative offline recognition for explicitly selected apps, independent of bank branding. */
 object GenericNotificationParser {
-    const val VERSION = 3
+    const val VERSION = 5
     private val combiningMarks = Regex("\\p{M}+")
     private val whitespace = Regex("\\s+")
     private val numbers = Regex("[0-9][0-9.,]*")
@@ -73,6 +73,18 @@ object GenericNotificationParser {
         if(foreignCurrency.containsMatchIn(text) || summary.containsMatchIn(text))
             return fail(ParseStatus.AMBIGUOUS,"GENERIC_CURRENCY_OR_SUMMARY")
         if(blocked.containsMatchIn(text) || cancelled.containsMatchIn(text)) return fail(ParseStatus.AMBIGUOUS,"GENERIC_NON_BOOKING_MESSAGE")
+        // Recognize the complete credit-card booking sentence even for an existing
+        // extended source. Never infer a bank from its display name or a bare sign.
+        val cardBooking = com.hipeteam.autoledger.parser.vib.VibParser().parse(input)
+        if(cardBooking is ParseResult.Success) {
+            if(cardBooking.transaction.direction == Direction.CREDIT)
+                return fail(ParseStatus.AMBIGUOUS,"CARD_CREDIT_REQUIRES_REVIEW")
+            return ParseResult.Success(cardBooking.transaction.copy(
+                source = input.source, accountIdentifier = com.hipeteam.autoledger.source.ExtendedAccountIdentity.card(source.packageName,cardBooking.transaction.accountIdentifier),
+                parserVersion = VERSION, recognizedType = TransactionType.EXPENSE))
+        }
+        if(cardBooking is ParseResult.Failure && cardBooking.status in listOf(ParseStatus.INVALID,ParseStatus.AMBIGUOUS))
+            return cardBooking
         val learned = source.rules.groupBy { it.variableFields }.flatMap { (flexible,rules) ->
             val template = templateText(input.rawText,flexible,text)
             numbers.findAll(template).flatMap { match ->
