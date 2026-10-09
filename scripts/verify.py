@@ -31,7 +31,7 @@ def run_logged(command, label, env, dry_run=False, require_instrumentation=False
         passed = passed and "FAILURES!!!" not in output and "INSTRUMENTATION_FAILED" not in output
     print(f"{label}: {'PASS' if passed else 'FAIL'}; exit={result.returncode}; log={log}")
     for line in output.splitlines():
-        if re.search(r"BUILD (SUCCESSFUL|FAILED)|^OK \(|^Time:|tests completed|testDebugUnitTest UP-TO-DATE", line):
+        if re.search(r"BUILD (SUCCESSFUL|FAILED)|^APK:|^AAB:|^OK \(|^Time:|tests completed|testDebugUnitTest UP-TO-DATE", line):
             print(line)
     if not passed:
         print("\n".join(output.splitlines()[-24:]))
