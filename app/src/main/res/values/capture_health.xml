@@ -1,0 +1,18 @@
+<resources>
+    <string name="capture_connected_at">Kết nối gần nhất: %1$s</string>
+    <string name="capture_interrupted_at">Ngắt hoặc dừng gần nhất: %1$s</string>
+    <string name="capture_connection_help">Đã có quyền nhưng dịch vụ chưa kết nối. Có thể bỏ lỡ thông báo trong thời gian này. Yêu cầu kết nối lại; nếu vẫn chưa kết nối, kiểm tra quyền và hạn chế chạy nền.</string>
+    <string name="capture_access_help">Chưa có quyền đọc thông báo. Mở cài đặt quyền để cấp quyền cho AutoLedger.</string>
+    <string name="capture_reconnect">Yêu cầu kết nối lại</string>
+    <string name="capture_reconnect_failed">Không gửi được yêu cầu. Hãy kiểm tra lại quyền trong cài đặt hệ thống.</string>
+    <string name="capture_check_again">Kiểm tra lại nguồn và quyền</string>
+    <string name="capture_no_sources">Chưa chọn ứng dụng nguồn. Hãy chọn ứng dụng ngân hàng hoặc ví đang dùng.</string>
+    <string name="capture_discovery_failed">Không kiểm tra được ứng dụng đã cài. Hãy thử kiểm tra lại.</string>
+    <string name="capture_source_ready">Đã tìm thấy ứng dụng; nguồn được bật. Chỉ bắt được khi ứng dụng phát thông báo hệ thống.</string>
+    <string name="capture_source_not_visible">Không tìm thấy ứng dụng trong hồ sơ Android hiện tại. Kiểm tra đã cài đúng app; ứng dụng nhân bản hoặc hồ sơ công việc có thể không hiển thị ở đây.</string>
+    <string name="capture_source_conflict">Cùng ứng dụng đang gán cho nhiều nguồn. Chọn lại để mỗi ứng dụng chỉ có một nguồn nhận diện.</string>
+    <string name="capture_source_rejected">Cấu hình nguồn không được chấp nhận. Hãy chọn lại đúng ứng dụng nguồn.</string>
+    <string name="capture_notification_limit">Không cần popup nổi: thông báo im lặng cũng có thể được nhận. Giao dịch chỉ xuất hiện trong lịch sử ứng dụng sẽ không được bắt. Kiểm tra thông báo giao dịch trong ứng dụng nguồn và cài đặt Android.</string>
+    <string name="capture_review_help">Thông báo đã lưu nhưng chưa đủ thông tin để ghi tự động vẫn nằm trong mục cần kiểm tra. Mở từng mục để xem lý do, xác nhận giao dịch hoặc học mẫu. Không tự đoán giao dịch thiếu thông tin.</string>
+    <string name="capture_retry_unknown">Thử nhận diện lại mẫu chưa hỗ trợ</string>
+</resources>

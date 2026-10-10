@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.hipeteam.autoledger.AutoLedgerApplication
-import com.hipeteam.autoledger.source.SourceDetector
 import com.hipeteam.autoledger.source.TransactionSource
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -12,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,10 +24,12 @@ import com.hipeteam.autoledger.diagnostics.DiagnosticEvent
 class TransactionNotificationListener : NotificationListenerService() {
     private val app get() = application as AutoLedgerApplication
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var selectedPackages: Map<TransactionSource, String> = emptyMap()
-    @Volatile private var extendedPackages: List<com.hipeteam.autoledger.source.ExtendedSource> = emptyList()
+    private data class Arrival(val input: NotificationInput,val epoch: Long)
+    private val sourceGate = CaptureSourceGate<Arrival>()
+    private val accepted = CaptureDeliveryCache()
+    private val retryActive = CaptureRescan()
     private val connected = MutableStateFlow(false)
-    // Only wake-up signals are coalesced; every accepted input is committed to Room first.
+    // Only wake-up signals are coalesced; captured inputs are retained in the encrypted inbox.
     private val processingSignals = Channel<Unit>(Channel.CONFLATED)
     private lateinit var captureQueue: CaptureQueue<Pair<String,Long>>
     private val scheduled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -51,11 +51,10 @@ class TransactionNotificationListener : NotificationListenerService() {
             CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR,error = it)
             app.captureStatus.value = com.hipeteam.autoledger.i18n.tr(com.hipeteam.autoledger.R.string.capture_write_failed)
         },onItemFailure = { (id,_),_ -> scheduled.remove(id) }) { (id,capturedEpoch) ->
-            app.restoreRecovery.await()
-            if (app.captureInbox.replay(id,app.settings.sources.first(),app.settings.extendedSources.first(),
-                capturedEpoch,app.notifications)) processingSignals.trySend(Unit)
+            if (app.captureRecovery.replay(id,capturedEpoch)) processingSignals.trySend(Unit)
             app.captureWaiting.value = app.captureInbox.pending().size
             scheduled.remove(id)
+            retryActiveNotifications()
         }
         scope.launch {
             for (signal in processingSignals) {
@@ -66,19 +65,20 @@ class TransactionNotificationListener : NotificationListenerService() {
         }
         scope.launch {
             try {
-                combine(app.settings.sources,app.settings.extendedSources,connected) { selections,extended,active -> Triple(selections,extended,active) }
+                combine(app.settings.captureSources,connected) { selections,active -> selections to active }
                     .retryWhen { error,_ ->
                         if (error is CancellationException) false else {
                             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_source_retry)
                             kotlinx.coroutines.delay(30_000); true
                         }
-                    }.distinctUntilChanged().collect { (selections,extended,active) ->
-                    selectedPackages = selections
-                    extendedPackages = extended
+                    }.distinctUntilChanged().collect { (selections,active) ->
+                    if(sourceGate.current != selections) accepted.clear()
+                    sourceGate.configure(selections,::captureArrival)
                     if (active) {
                         try { replayInbox() }
                         catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed) }
-                        captureActiveNotifications()
+                        retryActive.request()
+                        retryActiveNotifications()
                     }
                 }
             } catch (e: CancellationException) { throw e }
@@ -87,7 +87,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(30_000)
-                try { replayInbox() }
+                try { replayInbox(); retryActiveNotifications() }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed) }
             }
@@ -95,6 +95,7 @@ class TransactionNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        ListenerHealth.record(this, ListenerHealth.CONNECTED)
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_CONNECTED)
         connected.value = true
         app.captureConnected.value = true
@@ -102,13 +103,25 @@ class TransactionNotificationListener : NotificationListenerService() {
         processingSignals.trySend(Unit)
     }
 
-    private fun captureActiveNotifications() {
-        if (!connected.value) return
-        try { activeNotifications?.forEach(::onNotificationPosted) }
-        catch (_: Exception) { app.captureStatus.value = "Không đọc được thông báo đang hiển thị" }
+    private fun captureActiveNotifications(): Boolean {
+        if (!connected.value) return false
+        return try {
+            val notifications = activeNotifications ?: return false
+            notifications.forEach(::onNotificationPosted)
+            true
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            app.captureStatus.value = "Không đọc được thông báo đang hiển thị"
+            false
+        }
+    }
+
+    private fun retryActiveNotifications() {
+        retryActive.retry(connected.value,::captureActiveNotifications)
     }
 
     override fun onListenerDisconnected() {
+        ListenerHealth.record(this, ListenerHealth.INTERRUPTED)
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_DISCONNECTED)
         connected.value = false
         app.captureConnected.value = false
@@ -124,13 +137,15 @@ class TransactionNotificationListener : NotificationListenerService() {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,reason = "OTHER_PROFILE")
             return
         }
-        // Reject unrelated apps before allocating a coroutine or extracting financial text.
-        val source = SourceDetector.detect(sbn.packageName, selectedPackages,extendedPackages) ?: run {
+        // Once configuration is loaded, reject unrelated apps before extracting text.
+        val sources = sourceGate.current
+        val source = sources?.detect(sbn.packageName)
+        if(sources != null && source == null) {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,reason = "SOURCE_NOT_ENABLED")
             return
         }
         val capturedEpoch = app.notifications.captureEpoch
-        val input = try { NotificationExtractor.extract(sbn, source, Instant.now()) }
+        val input = try { NotificationExtractor.extract(sbn, source ?: TransactionSource.UNKNOWN, Instant.now()) }
         catch (_: Exception) {
             app.captureStatus.value = "Không đọc được thông báo từ nguồn đã chọn"
             return
@@ -144,6 +159,22 @@ class TransactionNotificationListener : NotificationListenerService() {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "AUTHENTICATION_MESSAGE")
             return
         }
+        if(!sourceGate.submit(Arrival(input,capturedEpoch),::captureArrival)) {
+            retryActive.request()
+            CaptureDiagnostics.record(DiagnosticEvent.INTAKE_FULL,reason = "STARTUP_BUFFER_FULL")
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
+        }
+    }
+
+    private fun captureArrival(arrival: Arrival,sources: CaptureSources) {
+        val source = sources.detect(arrival.input.packageName) ?: run {
+            CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,reason = "SOURCE_NOT_ENABLED")
+            return
+        }
+        val input = arrival.input.copy(source = source)
+        val capturedEpoch = arrival.epoch
+        val identity = com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint.raw(input)
+        if(capturedEpoch != app.notifications.captureEpoch || accepted.contains(identity,capturedEpoch)) return
         try {
             // Commit encrypted intake before returning the callback. Financial text never enters a plaintext spool.
             val id = synchronized(app.captureInbox) {
@@ -153,20 +184,28 @@ class TransactionNotificationListener : NotificationListenerService() {
             app.captureWaiting.value = app.captureInbox.pending().size
             CaptureDiagnostics.record(if(id == null) DiagnosticEvent.INTAKE_FULL else DiagnosticEvent.INTAKE_STORED,
                 input.packageName,input.source)
-            if (id == null) app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
-            else schedule(id,capturedEpoch)
+            if (id == null) {
+                retryActive.request()
+                app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
+            } else {
+                accepted.remember(identity,capturedEpoch)
+                schedule(id,capturedEpoch)
+            }
         } catch (e: Exception) {
+            retryActive.request()
             CaptureDiagnostics.record(DiagnosticEvent.INTAKE_ERROR,input.packageName,input.source,error = e)
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
         }
     }
 
     override fun onDestroy() {
+        ListenerHealth.record(this, ListenerHealth.INTERRUPTED)
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_STOPPED)
         connected.value = false
         app.captureConnected.value = false
         app.captureStatus.value = "Dịch vụ thông báo đã dừng"
         scope.cancel()
+        sourceGate.clear()
         captureQueue.close()
         processingSignals.close()
         super.onDestroy()

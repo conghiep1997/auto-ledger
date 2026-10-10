@@ -1,0 +1,10 @@
+<resources>
+    <string name="order_decision_failed">Could not process the order payment. The notification is retained; open Capture health and choose Resume processing.</string>
+    <string name="ux_source_access_needed">Source enabled · Notification access needed</string>
+    <string name="ux_source_reconnecting">Source enabled · Reconnecting</string>
+    <string name="ux_access_short">Transaction notification access needed</string>
+    <string name="ux_connection_short">Notification service is reconnecting</string>
+    <string name="ux_check_short">Check</string>
+    <string name="ux_allow_short">Enable access</string>
+    <string name="ux_sources_short">Sources</string>
+</resources>

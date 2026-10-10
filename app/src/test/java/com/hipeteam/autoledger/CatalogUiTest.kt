@@ -84,7 +84,12 @@ class CatalogUiTest {
         }
         compose.runOnUiThread { vm.retryData() }
         val error = tr(R.string.ui_khong_tinh_uoc_tong_kiem_tra_du)
-        compose.waitUntil(10000) { compose.onAllNodesWithText(error).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            vm.report.value.error
+        }
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText(error))
+        compose.onNodeWithText(error).assertIsDisplayed()
         runBlocking(Dispatchers.IO) { connection.execSQL(schema) }
         compose.onNodeWithText(tr(R.string.retry_action)).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(error).fetchSemanticsNodes().isEmpty() }

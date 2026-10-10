@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_add_apps">Thêm nguồn</string>
+    <string name="source_picker_help">Chọn app rồi bấm Thêm nguồn.</string>
+    <string name="source_search_apps">Tìm ngân hàng, ví hoặc app dịch vụ</string>
+    <string name="source_search_example">Ví dụ: VIB, MoMo, Grab, Xanh SM…</string>
+    <string name="source_suggested">Gợi ý</string>
+    <string name="source_all_apps">Tất cả app</string>
+    <string name="source_select_suggested">Chọn tất cả gợi ý</string>
+    <string name="source_search_empty">Chưa thấy app phù hợp. Thử tìm theo tên hoặc chọn Tất cả app.</string>
+    <string name="source_already_added">Đã thêm</string>
+    <string name="source_scan_again">Quét lại app trên máy</string>
+    <string name="source_add_failed">Chưa thêm được nguồn. Hãy thử lại; tối đa 50 nguồn bổ sung.</string>
+    <string name="source_add_count">Thêm nguồn (%1$d)</string>
+    <string name="source_capture_on">Đã bật nhận thông báo</string>
+    <string name="source_advanced_options">Nâng cao</string>
+    <string name="source_manager_title">Nguồn tiền</string>
+    <string name="source_toolbar">Nguồn tiền</string>
+    <string name="source_welcome_question">Bạn dùng ngân hàng hoặc ví nào?</string>
+    <string name="source_welcome_help">Chọn app trên máy để nhận giao dịch tự động. Bạn có thể thêm nguồn khác bất cứ lúc nào.</string>
+    <string name="source_find_apps">Tìm app trên máy</string>
+    <string name="source_later">Để sau</string>
+</resources>

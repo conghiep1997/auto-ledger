@@ -1,0 +1,5 @@
+<resources>
+    <string name="review_hidden_preview">Nội dung được ẩn để bảo vệ số tiền và số dư. Chạm để xem chi tiết.</string>
+    <string name="review_capture_incomplete">Chưa có thông báo để kiểm tra</string>
+    <string name="capture_quarantined">Đã cách ly %1$d file thông báo lỗi; bản mã hóa được giữ lại. Thông báo mới vẫn được tiếp nhận. Kiểm tra giao dịch bị thiếu trong ứng dụng nguồn.</string>
+</resources>

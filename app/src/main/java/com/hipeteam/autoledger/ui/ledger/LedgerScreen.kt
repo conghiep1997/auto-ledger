@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hipeteam.autoledger.data.db.*
 import com.hipeteam.autoledger.data.repository.HistoryFilter
@@ -42,7 +43,12 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
     var reviewInbox by rememberSaveable { mutableStateOf(false) }
     var returnToAccounts by rememberSaveable { mutableStateOf(false) }
     var requestSourcePicker by rememberSaveable { mutableStateOf(false) }
-    val setupPrompt by capture.sourceSetupPrompt.collectAsStateWithLifecycle()
+    val access = rememberNotificationAccess(hasAccess)
+    val toolbarDensity = androidx.compose.ui.platform.LocalDensity.current
+    val toolbarWindow = androidx.compose.ui.platform.LocalWindowInfo.current
+    val compactToolbar = with(toolbarDensity) { toolbarWindow.containerSize.width.toDp() } < 360.dp || toolbarDensity.fontScale > 1.25f
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
+    val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val canCancel by vm.canCancel.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -94,11 +100,20 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary)
                     else Spacer(Modifier.weight(1f))
                     if(!(tab == 3 && settingsPage == SettingsPage.SOURCES)) TextButton(onClick = { tab = 3; reviewInbox = false; settingsPage = SettingsPage.SOURCES; returnToAccounts = false },
-                        modifier = Modifier.testTag("manage-money-sources")) {
-                        LedgerIcon(LedgerSymbol.WALLET); Spacer(Modifier.width(6.dp)); Text(tr(R.string.source_toolbar))
+                        modifier = Modifier.testTag("manage-money-sources").semantics { contentDescription = tr(R.string.source_toolbar) }) {
+                        LedgerIcon(LedgerSymbol.WALLET); Spacer(Modifier.width(6.dp)); Text(tr(if(compactToolbar) R.string.ux_sources_short else R.string.source_toolbar))
                     }
+                    if(tab == 1 && !reviewInbox) IconButton(onClick = { vm.setAmountsHidden(!hidden) },
+                        modifier = Modifier.semantics { contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide) }) { LedgerIcon(LedgerSymbol.EYE) }
                     IconButton(onClick = { if(tab != 1) returnToAccounts = false; tab = 1; settingsPage = SettingsPage.MAIN; reviewInbox = true; capture.showDismissed(false) },
-                        modifier = Modifier.semantics { contentDescription = tr(R.string.visual_review_action) }) { LedgerIcon(LedgerSymbol.BELL) }
+                        modifier = Modifier.semantics {
+                            contentDescription = tr(R.string.visual_review_action)
+                            stateDescription = tr(R.string.ui_can_kiem_tra,reviewCount)
+                        }) {
+                        BadgedBox(badge = { if(reviewCount > 0) Badge(Modifier.testTag("review-count-badge")) { Text(if(reviewCount > 99) "99+" else reviewCount.toString()) } }) {
+                            LedgerIcon(LedgerSymbol.BELL)
+                        }
+                    }
                 }
                     Text(tr(when {
                         reviewInbox -> R.string.visual_review_action
@@ -112,21 +127,6 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                         else -> R.string.ui_cai_at
                     }),modifier = Modifier.fillMaxWidth().testTag("screen-title"),style = MaterialTheme.typography.headlineSmall)
             }
-            if(tab == 0 && setupPrompt == true) {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr(R.string.source_welcome_question),style = MaterialTheme.typography.titleMedium)
-                        Text(tr(R.string.source_welcome_help),style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                requestSourcePicker = true; tab = 3; reviewInbox = false; settingsPage = SettingsPage.SOURCES
-                                capture.dismissSourceSetup()
-                            }) { Text(tr(R.string.source_find_apps)) }
-                            TextButton(onClick = capture::dismissSourceSetup) { Text(tr(R.string.source_later)) }
-                        }
-                    }
-                }
-            }
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(canCancel) TextButton(onClick = vm::cancel) { Text(tr(R.string.ui_dung_tac_vu)) }
@@ -139,14 +139,14 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                 }
             }
             when(tab) {
-                0 -> Dashboard(vm,capture,onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onSetup = { settingsPage = SettingsPage.SOURCES; tab = 3 },onHistory = { tab = 1 },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) },onExport = {
+                0 -> Dashboard(vm,capture,access,openAccess,onHealth = { settingsPage = SettingsPage.HEALTH; tab = 3 },onSourcePicker = { requestSourcePicker = true; tab = 3; settingsPage = SettingsPage.SOURCES; capture.dismissSourceSetup() },onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onSetup = { settingsPage = SettingsPage.SOURCES; tab = 3 },onHistory = { tab = 1 },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) },onExport = {
                     exportAll = false; export.launch("AutoLedger-${vm.month.value}.csv")
                 })
-                1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false) { reviewInbox = false }
-                     else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) })
+                1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false,hasAccess = hasAccess,openAccess = openAccess,onHealth = { reviewInbox = false; tab = 3; settingsPage = SettingsPage.HEALTH }) { reviewInbox = false }
+                     else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) },showPrivacyControl = false)
                 2 -> PlanningScreen(vm)
                 else -> SettingsScreen(vm,capture,hasAccess,openAccess,page = settingsPage,onPageChange = { settingsPage = it },onBackup = { backupExport.launch("AutoLedger-${java.time.LocalDate.now()}.albk") },onRestore = { backupImport.launch(arrayOf("application/octet-stream","application/*")) },
-                    requestSourcePicker = requestSourcePicker,onSourcePickerShown = { requestSourcePicker = false },onAccountHistory = { tab = 1; reviewInbox = false; returnToAccounts = true }) {
+                    requestSourcePicker = requestSourcePicker,onSourcePickerShown = { requestSourcePicker = false },onAccountHistory = { tab = 1; reviewInbox = false; returnToAccounts = true },onReview = { tab = 1; reviewInbox = true; returnToAccounts = false; settingsPage = SettingsPage.MAIN; capture.showDismissed(false) }) {
                     exportAll = true; export.launch("AutoLedger-all.csv")
                 }
             }
@@ -173,13 +173,17 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
         val reviewBusy by capture.busy.collectAsStateWithLifecycle()
         val error by capture.reviewError.collectAsStateWithLifecycle()
         val recent by capture.transactions.collectAsStateWithLifecycle()
+        val orderSource = selected.raw.reason == "ORDER_REQUIRES_REVIEW" || learningSources.any {
+            it.packageName == selected.raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS
+        }
         ManualNotificationDialog(selected,categories,zone,reviewBusy,error,capture::closeReview,
             onSave = { capture.confirmNotification(selected.raw.id,it) },
             onDismiss = { capture.dismissNotification(selected.raw.id,it) },
             onOpenRelated = { capture.closeReview(); vm.open(it) },onAcceptRelated = { capture.acknowledgeReview(selected.raw.id) },
             recentIds = recent.filter { it.type == "EXPENSE" && it.status == "ACTIVE" }.mapNotNull { it.category?.takeIf(String::isNotBlank) }.distinct(),
             initialDraft = capture.reviewDraft,onDraftChange = capture::saveReviewDraft,
-            onLearn = if(learningSources.any { it.packageName == selected.raw.packageName }) ({ entry -> learningEntry = entry }) else null)
+            isOrderSource = orderSource,
+            onLearn = if(!orderSource && learningSources.any { it.packageName == selected.raw.packageName }) ({ entry -> learningEntry = entry }) else null)
         learningEntry?.let { entry ->
             com.hipeteam.autoledger.ui.transactions.ExtendedSourceDialog(capture,
                 learningSources.firstOrNull { it.packageName == selected.raw.packageName },emptyList(),
@@ -190,7 +194,10 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
 }
 
 @Composable
-private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,onChartHistory: (com.hipeteam.autoledger.data.repository.TimeBucket,String) -> Unit,onAdd: () -> Unit,onSetup: () -> Unit,onHistory: () -> Unit,onMonthHistory: () -> Unit,onReview: () -> Unit,onExport: () -> Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,access: Boolean,openAccess: () -> Unit,onHealth: () -> Unit,onSourcePicker: () -> Unit,onChartHistory: (com.hipeteam.autoledger.data.repository.TimeBucket,String) -> Unit,onAdd: () -> Unit,onSetup: () -> Unit,onHistory: () -> Unit,onMonthHistory: () -> Unit,onReview: () -> Unit,onExport: () -> Unit) {
+    val setupPrompt by capture.sourceSetupPrompt.collectAsStateWithLifecycle()
+    val connected by capture.captureConnected.collectAsStateWithLifecycle()
     val chartState by vm.chartReadState.collectAsStateWithLifecycle()
     val report by vm.report.collectAsStateWithLifecycle()
     val range by vm.range.collectAsStateWithLifecycle()
@@ -204,6 +211,21 @@ private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,onChartHis
     val recent = recentState.values
     val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize().testTag("dashboard").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!access || !connected) item { CaptureAccessReminder(access,connected,openAccess,onHealth,compact = setupPrompt == false) }
+        if (setupPrompt == true) item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(tr(R.string.source_welcome_question),style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.source_welcome_help),style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                onSourcePicker()
+                            }) { Text(tr(R.string.source_find_apps)) }
+                            TextButton(onClick = capture::dismissSourceSetup) { Text(tr(R.string.source_later)) }
+                        }
+                    }
+                }
+        }
         item { ReportPeriodControls(vm,range,zone) }
         item { DashboardSummary(report.totals,hidden) { vm.setAmountsHidden(!hidden) } }
         item {
@@ -272,6 +294,7 @@ private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,onChartHis
 private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity>,zone: String,extended: List<com.hipeteam.autoledger.source.ExtendedSource>,onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val separateCards by (context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication).settings.separateCards.collectAsStateWithLifecycle(initialValue = false)
+    val hidden by (context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication).settings.amountsHidden.collectAsStateWithLifecycle(initialValue = true)
     val datePattern = tr(R.string.history_date_pattern)
     val formatter = remember(zone,datePattern) { DateTimeFormatter.ofPattern(datePattern,com.hipeteam.autoledger.i18n.AppText.locale()).withZone(ZoneId.of(zone)) }
     val category = categories.find { it.id == t.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai)
@@ -286,10 +309,10 @@ private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(category,Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleMedium)
-                    Text((if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount),
+                    Text(if(hidden) "••••••" else (if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount),
                         style = MaterialTheme.typography.titleMedium,color = if(incoming) MaterialTheme.colorScheme.secondary else if(t.type == "EXPENSE") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
                 }
-                if(!t.description.isNullOrBlank()) Text(t.description,style = MaterialTheme.typography.bodyMedium,
+                if(!hidden && !t.description.isNullOrBlank()) Text(t.description,style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text("$displaySource · ${formatter.format(Instant.ofEpochMilli(t.transactionTime))} · ${typeLabel(t.type)}",
                     style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -301,12 +324,13 @@ private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity
 
 @OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
 @Composable
-internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd: () -> Unit,onReview: () -> Unit) {
+internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd: () -> Unit,onReview: () -> Unit,showPrivacyControl: Boolean = true) {
     val sources by capture.sources.collectAsStateWithLifecycle()
     val extendedSources by capture.extendedSources.collectAsStateWithLifecycle()
     val historyState by vm.historyReadState.collectAsStateWithLifecycle()
     val rows = historyState.values
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val accounts by vm.accountReadState.collectAsStateWithLifecycle()
     val zone by vm.zone.collectAsStateWithLifecycle()
@@ -324,9 +348,10 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
     }
     var manual by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<RelationCandidate?>(null) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("history-list").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
 
+            if(showPrivacyControl) TextButton(onClick = { vm.setAmountsHidden(!hidden) }) { Text(tr(if(hidden) R.string.amounts_show else R.string.amounts_hide)) }
             TextField(filter.search,{ vm.setFilter(filter.copy(search = it,page = 0)) },label = { Text(tr(R.string.ui_tim_theo_mo_ta)) },
                 leadingIcon = { LedgerIcon(LedgerSymbol.SEARCH) },modifier = Modifier.fillMaxWidth(),singleLine = true,
                 shape = MaterialTheme.shapes.medium,colors = TextFieldDefaults.colors(
@@ -339,7 +364,7 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = onReview) { Text(tr(R.string.ui_can_kiem_tra, reviewCount),style = MaterialTheme.typography.labelMedium) }
                 FilterChip(selected = filter.category == "__UNCATEGORIZED__",onClick = {
-                    vm.setFilter(if(filter.category == "__UNCATEGORIZED__") HistoryFilter() else HistoryFilter(category = "__UNCATEGORIZED__",status = "ACTIVE"))
+                    vm.setFilter(filter.copy(category = if(filter.category == "__UNCATEGORIZED__") "" else "__UNCATEGORIZED__",page = 0))
                 },label = { Text(tr(R.string.ui_chua_phan_loai)) })
             }
             if(filter.start != Long.MIN_VALUE && filter.end != Long.MAX_VALUE) {

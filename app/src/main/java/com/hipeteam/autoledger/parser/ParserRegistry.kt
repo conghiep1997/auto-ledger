@@ -26,6 +26,8 @@ class ParserRegistry(private val parsers: List<TransactionParser> = listOf(
         }
         val parser = parsers.find { it.source == input.source }
         val custom = extended.singleOrNull { it.enabled && it.packageName == input.packageName }
+        if(custom?.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+            return ParseAttempt(ParseResult.Failure(ParseStatus.AMBIGUOUS,"ORDER_REQUIRES_REVIEW"),GenericNotificationParser.VERSION)
         var attemptedVersion = parser?.version
         val result = try {
             val standard = parser?.parse(input) ?: ParseResult.Failure(ParseStatus.UNSUPPORTED,"UNKNOWN_SOURCE")

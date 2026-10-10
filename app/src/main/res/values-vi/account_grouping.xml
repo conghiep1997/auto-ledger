@@ -1,0 +1,4 @@
+<resources>
+    <string name="grouping_separate_cards">Phân biệt thẻ</string>
+    <string name="grouping_help">Mặc định gom giao dịch theo app. Bật để xem riêng từng thẻ khi thông báo có số cuối thẻ.</string>
+</resources>

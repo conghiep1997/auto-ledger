@@ -1,0 +1,18 @@
+<resources>
+    <string name="capture_connected_at">Last connected: %1$s</string>
+    <string name="capture_interrupted_at">Last disconnected or stopped: %1$s</string>
+    <string name="capture_connection_help">Access is granted, but the listener is disconnected. Notifications may be missed during this time. Request reconnection; if it remains disconnected, check access and background restrictions.</string>
+    <string name="capture_access_help">Notification access is missing. Open system settings to grant access to AutoLedger.</string>
+    <string name="capture_reconnect">Request reconnection</string>
+    <string name="capture_reconnect_failed">Could not send the request. Check notification access in system settings.</string>
+    <string name="capture_check_again">Recheck sources and access</string>
+    <string name="capture_no_sources">No source apps selected. Choose the banking or wallet app you use.</string>
+    <string name="capture_discovery_failed">Could not check installed apps. Try checking again.</string>
+    <string name="capture_source_ready">App found and source enabled. Capture requires the app to post a system notification.</string>
+    <string name="capture_source_not_visible">App not found in this Android profile. Check the installed app; cloned apps or work profile apps may not appear here.</string>
+    <string name="capture_source_conflict">This app is assigned to multiple sources. Select sources again so each app has one source mapping.</string>
+    <string name="capture_source_rejected">Source configuration is not accepted. Select the correct source app again.</string>
+    <string name="capture_notification_limit">A popup banner is not required: silent notifications can also be received. Transactions shown only in app history cannot be captured. Check transaction notification settings in the source app and Android.</string>
+    <string name="capture_review_help">Saved notifications without enough information for automatic booking remain in the review inbox. Open an item to see the reason, confirm a transaction, or learn a template. Missing transaction details are not guessed.</string>
+    <string name="capture_retry_unknown">Retry unsupported notification formats</string>
+</resources>

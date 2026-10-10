@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_clear_search">Clear search</string>
+    <string name="ux_remove_source">Remove money source</string>
+    <string name="ux_remove_source_help">Remove %1$s? Capture will stop and learned templates for this source will be removed. Saved transactions will be kept.</string>
+    <string name="ux_stop_builtin_help">Stop capturing notifications from %1$s? Saved transactions will be kept. You can add this source again later.</string>
+    <string name="ux_sources_intro">Choose bank or wallet apps to capture transactions.</string>
+    <string name="ux_notification_access">Transaction notification access</string>
+    <string name="ux_access_needed">Enable access so AutoLedger can receive transactions from your selected apps.</string>
+    <string name="ux_access_ready">Ready to receive notifications.</string>
+    <string name="ux_access_reconnecting">Access granted. The service is reconnecting; check its status if transactions do not arrive.</string>
+    <string name="ux_allow_access">Enable notification access</string>
+    <string name="ux_setup_help">Access setup help</string>
+    <string name="ux_hide_help">Hide setup help</string>
+    <string name="ux_advanced_source_help">Use these options for manual setup, template learning or reprocessing notifications.</string>
+    <string name="ux_delete_budget_help">Remove this budget limit? Recorded transactions will be kept.</string>
+    <string name="ux_delete_recurring_help">Remove this recurring entry? Recorded transactions will be kept.</string>
+    <string name="ux_navigation_history">History</string>
+</resources>

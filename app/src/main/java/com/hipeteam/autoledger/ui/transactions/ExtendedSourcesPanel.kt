@@ -24,9 +24,10 @@ import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<InstalledSourceApp>,showManualAdd: Boolean = true,showSources: Boolean = true) {
+internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<InstalledSourceApp>,showManualAdd: Boolean = true,showSources: Boolean = true,access: Boolean = false) {
     val sources by vm.extendedSources.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val connected by vm.captureConnected.collectAsStateWithLifecycle()
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -36,7 +37,13 @@ internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<Install
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(source.label,style = MaterialTheme.typography.titleMedium)
-                            Text(tr(if(source.enabled) R.string.source_capture_on else R.string.ui_ang_tat),style = MaterialTheme.typography.bodySmall)
+                            if(source.purpose == SourcePurpose.ORDERS) Text(tr(R.string.order_source_review_only),style = MaterialTheme.typography.bodySmall)
+                            Text(tr(when {
+                                !source.enabled -> R.string.ui_ang_tat
+                                !access -> R.string.ux_source_access_needed
+                                !connected -> R.string.ux_source_reconnecting
+                                else -> R.string.ux_access_ready
+                            }),style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = source.enabled,onCheckedChange = { vm.saveExtendedSource(source.copy(enabled = it)) },enabled = !busy,
                             modifier = Modifier.semantics { contentDescription = "${tr(R.string.extended_enabled)}: ${source.label}" })
@@ -78,11 +85,12 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
     var name by rememberSaveable { mutableStateOf(original?.label ?: installed.firstOrNull { it.packageName == initialPackage }?.label ?: initialPackage) }
     var packageName by rememberSaveable { mutableStateOf(original?.packageName ?: initialPackage) }
     var kind by rememberSaveable { mutableStateOf(original?.accountType?.name ?: AccountType.BANK_ACCOUNT.name) }
+    var purpose by rememberSaveable { mutableStateOf((original?.purpose ?: suggestedSourcePurpose(InstalledSourceApp(initialPackage,name))).name) }
     var sample by rememberSaveable { mutableStateOf(initialSample) }
     var amount by rememberSaveable { mutableStateOf(initialAmount?.let { value -> Regex("[0-9][0-9.,]*").findAll(initialSample).firstOrNull { com.hipeteam.autoledger.transaction.normalize.ParsingValues.vnd(it.value) == value }?.value }.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(initialType) }
     var variableFields by rememberSaveable { mutableStateOf(false) }
-    var addingRule by rememberSaveable { mutableStateOf(initialSample.isNotBlank()) }
+    var addingRule by rememberSaveable { mutableStateOf(initialSample.isNotBlank() && purpose != SourcePurpose.ORDERS.name) }
     var clearRules by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf(false) }
@@ -92,11 +100,11 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
     var preview by remember { mutableStateOf<List<Pair<Long,ParseResult>>?>(null) }
     var previewBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val inputRevision = listOf(sample,amount,type,variableFields.toString(),name,packageName,kind,clearRules.toString())
+    val inputRevision = listOf(sample,amount,type,variableFields.toString(),name,packageName,kind,purpose,clearRules.toString())
     fun candidate(): ExtendedSource {
-        val learned = if(addingRule) GenericNotificationParser.learn(sample,amount,TransactionType.valueOf(type),variableFields) else null
+        val learned = if(addingRule && purpose != SourcePurpose.ORDERS.name) GenericNotificationParser.learn(sample,amount,TransactionType.valueOf(type),variableFields) else null
         return ExtendedSource(packageName.trim(),name.trim(),AccountType.valueOf(kind),original?.enabled ?: true,
-            ((if(clearRules) emptyList() else original?.rules.orEmpty()) + listOfNotNull(learned)).distinct()).also {
+            ((if(clearRules) emptyList() else original?.rules.orEmpty()) + listOfNotNull(learned)).distinct(),SourcePurpose.valueOf(purpose)).also {
             it.validate()
             require(original != null || sources.none { existing -> existing.packageName == it.packageName })
             if(learned != null) {
@@ -114,14 +122,21 @@ internal fun ExtendedSourceDialog(vm: IngestionViewModel,original: ExtendedSourc
                 val oldLabel = installed.firstOrNull { it.packageName == packageName }?.label
                 if(name.isBlank() || name == oldLabel || name == packageName) name = installed.firstOrNull { it.packageName == selected }?.label.orEmpty().take(80)
                 packageName = selected
+                purpose = suggestedSourcePurpose(installed.firstOrNull { it.packageName == selected } ?: InstalledSourceApp(selected,name)).name
+                if(purpose == SourcePurpose.ORDERS.name) addingRule = false
                 suggestedSourceKind(installed.firstOrNull { it.packageName == selected } ?: InstalledSourceApp(selected,name))?.let { kind = it.name }
             }
             TextButton(onClick = { advanced = !advanced },enabled = !busy) { Text(tr(R.string.source_advanced)) }
             if(advanced) OutlinedTextField(packageName,{ packageName = it.take(255) },label = { Text(tr(R.string.ui_package_ung_dung)) },enabled = !busy && original == null,singleLine = true,modifier = Modifier.fillMaxWidth())
             OutlinedTextField(name,{ name = it.take(80) },label = { Text(tr(R.string.extended_name)) },enabled = !busy,singleLine = true,modifier = Modifier.fillMaxWidth())
-            Choice(tr(R.string.extended_kind),kind,listOf("BANK_ACCOUNT" to tr(R.string.extended_bank),"CREDIT_CARD" to tr(R.string.extended_card),"WALLET" to tr(R.string.extended_wallet)),enabled = !busy) { kind = it }
+            Choice(tr(R.string.order_source_purpose),purpose,listOf("FINANCIAL" to tr(R.string.order_source_financial),"ORDERS" to tr(R.string.order_source_orders)),enabled = !busy && onConfirmLearn == null) {
+                purpose = it
+                if(it == SourcePurpose.ORDERS.name) addingRule = false
+            }
+            if(purpose == SourcePurpose.ORDERS.name) Text(tr(R.string.order_source_help),style = MaterialTheme.typography.bodySmall)
+            else Choice(tr(R.string.extended_kind),kind,listOf("BANK_ACCOUNT" to tr(R.string.extended_bank),"CREDIT_CARD" to tr(R.string.extended_card),"WALLET" to tr(R.string.extended_wallet)),enabled = !busy) { kind = it }
             Text(tr(R.string.extended_review_help),style = MaterialTheme.typography.bodySmall)
-            LabeledCheckbox(tr(R.string.extended_learn),addingRule,enabled = !busy && initialAmount == null) { addingRule = it }
+            if(purpose != SourcePurpose.ORDERS.name) LabeledCheckbox(tr(R.string.extended_learn),addingRule,enabled = !busy && initialAmount == null) { addingRule = it }
             if(addingRule) {
                 Text(tr(R.string.extended_timestamp_help),style = MaterialTheme.typography.bodySmall)
                 Text(tr(R.string.extended_learn_help),style = MaterialTheme.typography.bodySmall)

@@ -1,0 +1,9 @@
+<resources>
+    <string name="debug_diagnostics_ignored">Notifications outside selected sources: %1$d</string>
+    <string name="app_name">AutoLedger Debug</string>
+    <string name="debug_diagnostics_title">Debug diagnostics</string>
+    <string name="debug_diagnostics_help">Last 200 events in this app session. Logs contain only sources, results and reason codes; no notification content, amounts, accounts or authentication codes. To improve a parser, prepare a reviewed sample from a notification needing review.</string>
+    <string name="debug_diagnostics_copy">Copy report</string>
+    <string name="debug_diagnostics_clear">Clear debug log</string>
+    <string name="debug_diagnostics_empty">No diagnostic events in this session yet.</string>
+</resources>

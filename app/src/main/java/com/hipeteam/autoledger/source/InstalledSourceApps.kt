@@ -7,6 +7,11 @@ import java.util.Locale
 
 data class InstalledSourceApp(val packageName: String,val label: String)
 
+/** A conservative review-only suggestion, never a claim that an app is authentic. */
+internal fun suggestedSourcePurpose(app: InstalledSourceApp): SourcePurpose =
+    if (Regex("\\b(?:grab|grabfood|grabcar|xanh\\s*sm)\\b").containsMatchIn(sourceSearchText(app.label)))
+        SourcePurpose.ORDERS else SourcePurpose.FINANCIAL
+
 internal fun sourceSearchText(value: String): String = java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").replace('đ','d').replace('Đ','D').lowercase(Locale.ROOT)
 

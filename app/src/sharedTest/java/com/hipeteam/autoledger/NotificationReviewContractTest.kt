@@ -8,6 +8,7 @@ import com.hipeteam.autoledger.notification.NotificationInput
 import com.hipeteam.autoledger.parser.*
 import com.hipeteam.autoledger.source.TransactionSource
 import com.hipeteam.autoledger.transaction.model.*
+import com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -17,6 +18,347 @@ import java.time.Instant
 
 abstract class NotificationReviewContractTest {
     protected abstract fun context(): Context
+    @Test fun competingOrdersUseTheirOwnAccountConfiguration() = runBlocking {
+        val card = com.hipeteam.autoledger.source.ExtendedSource("test.card.orders","Card orders",
+            accountType = AccountType.CREDIT_CARD,purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val ride = card.copy(packageName = "test.ride.orders",accountType = AccountType.BANK_ACCOUNT)
+        val bank = ride.copy(packageName = "test.bank",purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL)
+        val configured = NotificationRepository(db,extendedSources = { listOf(card,ride,bank) },orderDecisionWindowMs = 60_000L)
+        val timestamp = Instant.now()
+        fun event(pkg: String,key: String,text: String) = sample(key).copy(packageName = pkg,
+            source = TransactionSource.GENERIC,postTime = timestamp.toEpochMilli(),receivedAt = timestamp,text = text)
+        // Paid alone is valid for the bank-account source, but not for a credit-card source.
+        val rideId = ingestOrderEvent(configured,event(ride.packageName,"ride","Paid 50000 VND"))
+        val cardId = ingestOrderEvent(configured,event(card.packageName,"card","Purchase 50000 VND"))
+        configured.ingest(event(bank.packageName,"bank","Paid 50000 VND"))
+        for(id in listOf(rideId,cardId)) {
+            assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+            assertNull(db.ledgerDao().linkedTransaction(id))
+        }
+        assertEquals(1,configured.transactions.first().size)
+        configured.clearAll()
+    }
+
+    @Test fun replacementCancelsOldTimerAndRecoverySchedulesReusedId() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 800L)
+        val timestamp = Instant.now()
+        val event = sample("before-restore").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = timestamp.toEpochMilli(),receivedAt = timestamp,text = "Paid 50000 VND")
+        val id = ingestOrderEvent(configured,event)
+        val original = requireNotNull(db.ledgerDao().raw(id))
+        configured.replaceHistory {
+            db.ledgerDao().clearRaw()
+            db.ledgerDao().insertRaw(original.copy(deliveryIdentity = "restored-order",notificationKey = "restored-order",
+                receivedAt = timestamp.plusMillis(1_200).toEpochMilli(),rawText = "Paid 70000 VND",text = "Paid 70000 VND"))
+        }
+        // An old job must not act on the replacement even when its raw ID is identical.
+        kotlinx.coroutines.delay(1_000L)
+        assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+        assertNull(db.ledgerDao().linkedTransaction(id))
+        configured.resumePending()
+        awaitOrderDecision(id)
+        assertEquals(70000L,db.ledgerDao().linkedTransaction(id)?.amount)
+        configured.resumePending()
+        assertEquals(1,configured.transactions.first().size)
+    }
+
+    @Test fun failedHistoryReplacementKeepsOrderRecoverable() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 200L)
+        val event = sample("rollback-order").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = System.currentTimeMillis(),receivedAt = Instant.now(),text = "Paid 50000 VND")
+        val id = ingestOrderEvent(configured,event)
+        assertTrue(runCatching {
+            configured.replaceHistory {
+                db.ledgerDao().clearRaw()
+                error("synthetic restore failure")
+            }
+        }.isFailure)
+        assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+        configured.resumePending()
+        awaitOrderDecision(id)
+        assertEquals(50000L,db.ledgerDao().linkedTransaction(id)?.amount)
+        configured.resumePending()
+        assertEquals(1,configured.transactions.first().size)
+    }
+
+    @Test fun failedOrderBookingRetainsEvidenceAndRecoveryRetriesWithoutDuplicating() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val reported = kotlinx.coroutines.CompletableDeferred<Exception>()
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 80L,
+            onOrderFailure = { reported.complete(it) })
+        db.openHelper.writableDatabase.execSQL("""CREATE TRIGGER fail_order_booking BEFORE INSERT ON transactions
+            BEGIN SELECT RAISE(ABORT,'synthetic order write failure'); END""")
+        val event = sample("failed-order").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = System.currentTimeMillis() - 1_000,receivedAt = Instant.now().minusSeconds(1),text = "Paid 50000 VND")
+        val id = ingestOrderEvent(configured,event)
+        kotlinx.coroutines.withTimeout(5_000) { reported.await() }
+        assertTrue(configured.orderDecisionFailed.value)
+        assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+        assertNull(db.ledgerDao().linkedTransaction(id))
+
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_order_booking")
+        configured.resumePending()
+        awaitOrderDecision(id)
+        assertFalse(configured.orderDecisionFailed.value)
+        assertEquals("ORDER_AUTO_RECORDED",db.ledgerDao().raw(id)?.reason)
+        configured.resumePending()
+        assertEquals(1,configured.transactions.first().size)
+    }
+
+    @Test fun recoveryResumesAlreadyParsedOrderDecisionWithoutPendingRecords() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val event = sample("restart-order").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = System.currentTimeMillis() - 1_000,receivedAt = Instant.now().minusSeconds(1),text = "Paid 50000 VND")
+        val id = requireNotNull(repo.capture(event))
+        val raw = requireNotNull(db.ledgerDao().raw(id))
+        // Persist the state left by parsing before process death, with no in-memory decision job.
+        db.ledgerDao().updateRaw(raw.copy(parseStatus = "AMBIGUOUS",reason = "ORDER_REQUIRES_REVIEW"))
+        assertTrue(db.ledgerDao().pending().isEmpty())
+        val restarted = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 80L)
+
+        restarted.resumePending()
+        awaitOrderDecision(id)
+
+        assertEquals("ORDER_AUTO_RECORDED",db.ledgerDao().raw(id)?.reason)
+        assertEquals(50000L,db.ledgerDao().linkedTransaction(id)?.amount)
+        restarted.resumePending()
+        assertEquals(1,restarted.transactions.first().size)
+    }
+
+    @Test fun lateBankKeepsProvisionalOrderWhenAnOpenOrderAlsoMatches() = runBlocking {
+        verifyLateBankWithOpenOrder(50000,expectReplacement = false)
+    }
+
+    @Test fun lateBankStillReplacesProvisionalOrderWhenOpenOrderAmountDiffers() = runBlocking {
+        verifyLateBankWithOpenOrder(50001,expectReplacement = true)
+    }
+
+    private suspend fun verifyLateBankWithOpenOrder(openAmount: Int,expectReplacement: Boolean) {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val configured = NotificationRepository(db,extendedSources = { listOf(order,bank) },orderDecisionWindowMs = 80L)
+        val timestamp = System.currentTimeMillis()
+        fun event(pkg: String,key: String,offset: Long,amount: Int) = sample(key).copy(packageName = pkg,
+            source = TransactionSource.GENERIC,postTime = timestamp + offset,
+            receivedAt = Instant.ofEpochMilli(timestamp + offset),text = "Paid $amount VND")
+        val provisionalId = ingestOrderEvent(configured,event(order.packageName,"provisional",0,50000))
+        awaitOrderDecision(provisionalId)
+        val provisionalTransaction = requireNotNull(db.ledgerDao().linkedTransaction(provisionalId))
+        // The newer order is outside immediate matching but inside the late matching window.
+        val openId = ingestOrderEvent(configured,event(order.packageName,"open-order",60_000,openAmount))
+        configured.ingest(event(bank.packageName,"late-bank",90_000,50000))
+
+        assertEquals("OPEN",db.ledgerDao().raw(openId)?.reviewState)
+        assertNull(db.ledgerDao().linkedTransaction(openId))
+        assertEquals(if(expectReplacement) "ORDER_MATCHED_LATE_BANK" else "ORDER_AUTO_RECORDED",
+            db.ledgerDao().raw(provisionalId)?.reason)
+        if(expectReplacement) {
+            assertNull(db.ledgerDao().transaction(provisionalTransaction.id))
+            assertEquals(bank.packageName,db.ledgerDao().linkedTransaction(provisionalId)?.sourcePackage)
+        } else {
+            assertNotNull(db.ledgerDao().transaction(provisionalTransaction.id))
+            assertEquals(provisionalTransaction.id,db.ledgerDao().linkedTransaction(provisionalId)?.id)
+        }
+        assertEquals(if(expectReplacement) 1 else 2,configured.transactions.first().size)
+    }
+
+    private suspend fun ingestOrderEvent(repository: NotificationRepository,input: NotificationInput): Long {
+        repository.ingest(input)
+        return requireNotNull(db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(input))).id
+    }
+    private suspend fun awaitOrderDecision(id: Long) {
+        kotlinx.coroutines.withTimeout(5_000L) {
+            while(db.ledgerDao().raw(id)?.reviewState == "OPEN") kotlinx.coroutines.delay(10L)
+        }
+    }
+
+    @Test fun bankMatchedToNewOrderCannotAlsoDeleteAnOlderOrder() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val configured = NotificationRepository(db,extendedSources = { listOf(order,bank) },orderDecisionWindowMs = 80L)
+        val timestamp = System.currentTimeMillis()
+        fun event(pkg: String,key: String,offset: Long) = sample(key).copy(packageName = pkg,
+            source = TransactionSource.GENERIC,postTime = timestamp + offset,
+            receivedAt = Instant.ofEpochMilli(timestamp + offset),text = "Paid 50000 VND")
+        val olderId = ingestOrderEvent(configured,event(order.packageName,"older",0))
+        awaitOrderDecision(olderId)
+        val olderTransaction = db.ledgerDao().linkedTransaction(olderId)!!
+        val newerId = ingestOrderEvent(configured,event(order.packageName,"newer",60_000))
+        configured.ingest(event(bank.packageName,"bank",65_000))
+        assertEquals("ORDER_MATCHED_BANK",db.ledgerDao().raw(newerId)?.reason)
+        assertEquals("ORDER_AUTO_RECORDED",db.ledgerDao().raw(olderId)?.reason)
+        assertNotNull(db.ledgerDao().transaction(olderTransaction.id))
+        assertEquals(2,configured.transactions.first().size)
+    }
+
+    @Test fun revisedOrderPreservesUserOverridesAndIgnoredStatus() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 80L)
+        val event = sample("revised").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = System.currentTimeMillis(),receivedAt = Instant.now(),text = "Paid 50000 VND")
+        val originalId = ingestOrderEvent(configured,event)
+        awaitOrderDecision(originalId)
+        val original = db.ledgerDao().linkedTransaction(originalId)!!
+        LedgerRepository(db).edit(original.id,"EXPENSE",null,"My note",ignored = true)
+        val revisedId = ingestOrderEvent(configured,event.copy(text = "Paid 50000 VND; receipt updated"))
+        awaitOrderDecision(revisedId)
+        val updated = db.ledgerDao().linkedTransaction(revisedId)!!
+        assertEquals(original.id,updated.id)
+        assertEquals("EXPENSE",updated.typeOverride)
+        assertEquals("",updated.categoryOverride)
+        assertEquals("My note",updated.descriptionOverride)
+        assertEquals("IGNORED",updated.status)
+    }
+
+    @Test fun delayedDecisionKeepsTwoMatchingOrdersInReview() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 200L)
+        val timestamp = System.currentTimeMillis()
+        fun event(key: String) = sample(key).copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = timestamp,receivedAt = Instant.ofEpochMilli(timestamp),text = "Paid 50000 VND")
+        val firstId = ingestOrderEvent(configured,event("first"))
+        val secondId = ingestOrderEvent(configured,event("second"))
+        kotlinx.coroutines.delay(500L)
+        assertEquals("OPEN",db.ledgerDao().raw(firstId)?.reviewState)
+        assertEquals("OPEN",db.ledgerDao().raw(secondId)?.reviewState)
+        assertEquals(0,configured.transactions.first().size)
+    }
+
+    @Test fun orderPaymentMatchesUniqueBankTransactionWithinFifteenSecondsInEitherArrivalOrder() = runBlocking {
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val ride = com.hipeteam.autoledger.source.ExtendedSource("test.ride","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(bank,ride) },orderDecisionWindowMs = 60_000L)
+        val timestamp = now.toEpochMilli()
+        fun bankEvent(key: String,amount: Int = 50000) = sample(key).copy(packageName = bank.packageName,
+            source = TransactionSource.GENERIC,postTime = timestamp,receivedAt = now,
+            text = "Payment successful $amount VND")
+        fun rideEvent(key: String,seconds: Long = 0,amount: Int = 50000) = sample(key).copy(packageName = ride.packageName,
+            source = TransactionSource.GENERIC,postTime = timestamp + seconds * 1000,receivedAt = now.plusSeconds(seconds),
+            text = "Paid $amount VND")
+
+        configured.ingest(bankEvent("bank-first"))
+        configured.ingest(rideEvent("ride-second",10))
+        val firstRide = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(rideEvent("ride-second",10)))!!
+        assertEquals("CONFIRMED",firstRide.reviewState)
+        assertEquals("ORDER_MATCHED_BANK",firstRide.reason)
+        assertNotNull(db.ledgerDao().linkedTransaction(firstRide.id))
+        assertEquals(1,configured.transactions.first().size)
+
+        configured.clearAll()
+        configured.ingest(rideEvent("ride-first",20))
+        configured.ingest(bankEvent("bank-second").copy(postTime = timestamp + 25_000,receivedAt = now.plusSeconds(25)))
+        val secondRide = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(rideEvent("ride-first",20)))!!
+        assertEquals("CONFIRMED",secondRide.reviewState)
+        assertEquals("ORDER_MATCHED_BANK",secondRide.reason)
+        assertEquals(1,configured.transactions.first().size)
+    }
+    @Test fun orderMatchRequiresExactAmountUniquePairAndAtMostFifteenSeconds() = runBlocking {
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val ride = com.hipeteam.autoledger.source.ExtendedSource("test.ride","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(bank,ride) },orderDecisionWindowMs = 60_000L)
+        val timestamp = now.toEpochMilli()
+        fun event(packageName: String,key: String,seconds: Long,body: String) = sample(key).copy(
+            packageName = packageName,source = TransactionSource.GENERIC,
+            postTime = timestamp + seconds * 1000,receivedAt = now.plusSeconds(seconds),text = body)
+        configured.ingest(event(ride.packageName,"no-bank",0,"Paid 50000 VND"))
+        configured.ingest(event(bank.packageName,"different-amount",16,"Payment successful 50001 VND"))
+        configured.ingest(event(bank.packageName,"outside-window",16,"Payment successful 50000 VND"))
+        val outside = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(event(ride.packageName,"no-bank",0,"Paid 50000 VND")))!!
+        assertEquals("OPEN",outside.reviewState)
+        assertEquals("ORDER_REQUIRES_REVIEW",outside.reason)
+        assertEquals(2,configured.transactions.first().size)
+
+        configured.clearAll()
+        configured.ingest(event(bank.packageName,"ambiguous-bank-one",0,"Payment successful 50000 VND"))
+        configured.ingest(event(bank.packageName,"ambiguous-bank-two",5,"Payment successful 50000 VND"))
+        configured.ingest(event(ride.packageName,"ambiguous-ride",0,"Paid 50000 VND"))
+        val ambiguous = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(event(ride.packageName,"ambiguous-ride",0,"Paid 50000 VND")))!!
+        assertEquals("OPEN",ambiguous.reviewState)
+        assertEquals(2,configured.transactions.first().size)
+    }
+    @Test fun orderNotificationAndBankPaymentDoNotAutomaticallyCountTwice() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val configured = NotificationRepository(db,extendedSources = { listOf(order,bank) })
+        configured.ingest(sample("bank-payment").copy(packageName = bank.packageName,source = TransactionSource.GENERIC,text = "Payment successful 50000 VND"))
+        configured.ingest(sample("ride-payment").copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = "Payment successful 50000 VND"))
+        val orderRaw = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(
+            sample("ride-payment").copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = "Payment successful 50000 VND")))!!
+        assertEquals("CONFIRMED",orderRaw.reviewState)
+        assertEquals("ORDER_MATCHED_BANK",orderRaw.reason)
+        assertEquals(1,configured.transactions.first().size)
+        assertEquals(50000L,configured.transactions.first().single().amount)
+        configured.reprocess()
+        assertEquals(1,configured.transactions.first().size)
+        assertTrue(runCatching { configured.confirmNotification(orderRaw.id,entry()) }.isFailure)
+        assertTrue(runCatching { configured.dismissNotification(orderRaw.id,true) }.isFailure)
+        assertEquals(0,configured.reviewCount.first())
+        assertEquals(1,configured.transactions.first().size)
+    }
+    @Test fun unmatchedOrderIsAutomaticallyRecordedAfterDecisionWindow() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 80L)
+        val event = sample("auto-order").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = System.currentTimeMillis(),receivedAt = Instant.now(),text = "Paid 50000 VND")
+        configured.ingest(event)
+        kotlinx.coroutines.delay(250L)
+        val raw = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(event))!!
+        assertEquals("CONFIRMED",raw.reviewState)
+        assertEquals("ORDER_AUTO_RECORDED",raw.reason)
+        assertEquals(1,configured.transactions.first().size)
+        configured.reprocess()
+        assertEquals(1,configured.transactions.first().size)
+    }
+    @Test fun lateBankNotificationReplacesAutoRecordedOrderRow() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val bank = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Bank")
+        val configured = NotificationRepository(db,extendedSources = { listOf(order,bank) },orderDecisionWindowMs = 80L)
+        val timestamp = System.currentTimeMillis()
+        val orderEvent = sample("late-order").copy(packageName = order.packageName,source = TransactionSource.GENERIC,
+            postTime = timestamp,receivedAt = Instant.ofEpochMilli(timestamp),text = "Paid 50000 VND")
+        configured.ingest(orderEvent)
+        kotlinx.coroutines.delay(250L)
+        val orderRaw = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(orderEvent))!!
+        assertEquals("ORDER_AUTO_RECORDED",orderRaw.reason)
+        val provisional = db.ledgerDao().linkedTransaction(orderRaw.id)!!
+
+        val bankEvent = sample("late-bank").copy(packageName = bank.packageName,source = TransactionSource.GENERIC,
+            postTime = timestamp + 30_000,receivedAt = Instant.ofEpochMilli(timestamp + 30_000),
+            text = "Payment successful 50000 VND")
+        configured.ingest(bankEvent)
+        val reconciled = db.ledgerDao().raw(orderRaw.id)!!
+        assertEquals("ORDER_MATCHED_LATE_BANK",reconciled.reason)
+        val bankTransaction = db.ledgerDao().linkedTransaction(orderRaw.id)!!
+        assertNotEquals(provisional.id,bankTransaction.id)
+        assertEquals(bank.packageName,bankTransaction.sourcePackage)
+        assertEquals(1,configured.transactions.first().size)
+    }
+    @Test fun orderCanBeConfirmedAfterExplicitPaymentCheckEvenIfSourceWasRemoved() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("test.rides","Ride app",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 60_000L)
+        configured.ingest(sample("cash-ride").copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = "Payment successful 50000 VND"))
+        val raw = configured.reviewNotifications(false,0).first().single()
+        assertTrue(runCatching { repo.confirmNotification(raw.id,entry()) }.isFailure)
+        val id = repo.confirmNotification(raw.id,entry().copy(orderPaymentChecked = true))
+        assertEquals(50000L,db.ledgerDao().transaction(id)?.amount)
+        assertEquals(1,repo.transactions.first().size)
+    }
     @Test fun manuallyConfirmedAppsRemainSeparateAfterLegacyRecoveryAndCleanup() = runBlocking {
         for(pkg in listOf("test.bank","other.bank")) {
             repo.ingest(sample(pkg).copy(packageName = pkg,source = TransactionSource.GENERIC))
@@ -115,7 +457,7 @@ abstract class NotificationReviewContractTest {
     }
     private lateinit var db: AutoLedgerDatabase
     private lateinit var repo: NotificationRepository
-    private val now = Instant.parse("2026-10-03T07:00:00Z")
+    private val now = Instant.now()
     private fun sample(key: String = "unclear") = NotificationInput("test.bank",key,1L,now,TransactionSource.TPBANK,
         title = "Thông báo thử nghiệm",text = "Nội dung thử nghiệm chưa đủ thông tin để ghi nhận.")
     private fun entry() = ManualEntry("EXPENSE","DEBIT",50000L,"FOOD","Ăn trưa")

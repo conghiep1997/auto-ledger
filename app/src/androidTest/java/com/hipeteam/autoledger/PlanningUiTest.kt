@@ -15,13 +15,13 @@ class PlanningUiTest {
     @Test fun budgetCanBeSavedAndRecurringDraftCanBeCancelled() {
         compose.onNodeWithText("Kế hoạch",useUnmergedTree = true).performClick()
         compose.onNodeWithText("Đặt ngân sách").performClick()
-        compose.onNodeWithText("Số tiền VND (chỉ chữ số)").performTextInput("123456")
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_amount)).performTextInput("123456")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithText("Lưu").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Xóa kế hoạch").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Thêm khoản định kỳ").performScrollTo().performClick()
-        compose.onNodeWithText("Ngày đến hạn (YYYY-MM-DD)").assertExists()
-        compose.onNodeWithText("Hủy").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.planning_date),substring = true).assertExists()
+        androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Thêm khoản định kỳ").assertExists()
     }
     @After fun cleanup() = runBlocking {

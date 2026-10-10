@@ -14,12 +14,20 @@ open class AutoLedgerApplication : Application() {
     val captureStatus = MutableStateFlow("Chưa kết nối dịch vụ thông báo")
     val captureConnected = MutableStateFlow(false)
     val captureWaiting = MutableStateFlow(0)
+    val captureQuarantined = MutableStateFlow(0)
     protected open fun createDatabase(): AutoLedgerDatabase = com.hipeteam.autoledger.security.EncryptedDatabase.create(this)
     val database by lazy { createDatabase() }
     internal val captureInbox by lazy { com.hipeteam.autoledger.notification.CaptureInbox(this) }
-    val notifications by lazy { NotificationRepository(database,extendedSources = { settings.extendedSources.first() },invalidateIntake = { captureInbox.clear(); captureWaiting.value = 0 }) }
+    val notifications by lazy { NotificationRepository(database,extendedSources = { settings.extendedSources.first() },invalidateIntake = { captureInbox.clear(); captureWaiting.value = 0; captureQuarantined.value = 0 },
+        onOrderFailure = { captureStatus.value = com.hipeteam.autoledger.i18n.tr(com.hipeteam.autoledger.R.string.order_decision_failed) }) }
     val ledger by lazy { com.hipeteam.autoledger.data.repository.LedgerRepository(database,cacheDir) }
     val settings by lazy { SettingsRepository(this) }
+    internal val captureRecovery by lazy {
+        com.hipeteam.autoledger.notification.CaptureRecovery(captureInbox,notifications,
+            sources = { settings.captureSources.first() },ready = { restoreRecovery.await() },
+            waiting = { captureWaiting.value = it; captureQuarantined.value = captureInbox.quarantined().size })
+    }
+    suspend fun recoverCapturedNotifications() = captureRecovery.recover()
     val backup by lazy { com.hipeteam.autoledger.backup.EncryptedBackup(database,notifications,settings,cacheDir) }
     private var recoveryTask: Deferred<Unit>? = null
     val restoreRecovery: Deferred<Unit> get() = synchronized(this) {
@@ -34,7 +42,8 @@ open class AutoLedgerApplication : Application() {
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-backup-") && it.name.endsWith(".albk") }?.forEach { it.delete() }
         com.hipeteam.autoledger.i18n.AppText.initialize(this)
         captureWaiting.value = captureInbox.pending().size
-        appScope.launch { try { restoreRecovery.await(); database.ledgerDao().seedCategories(com.hipeteam.autoledger.data.db.DefaultCategories.values); notifications.resumePending() } catch (e: CancellationException) { throw e } catch (_: Exception) {
+        captureQuarantined.value = captureInbox.quarantined().size
+        appScope.launch { try { restoreRecovery.await(); database.ledgerDao().seedCategories(com.hipeteam.autoledger.data.db.DefaultCategories.values); recoverCapturedNotifications() } catch (e: CancellationException) { throw e } catch (_: Exception) {
             captureStatus.value = "Không thể xử lý dữ liệu đã lưu. Kiểm tra dung lượng và thử lại."
         } }
     }

@@ -9,7 +9,7 @@ import java.time.format.ResolverStyle
 
 data class ManualEntry(val type: String, val direction: String, val amount: Long,
     val category: String?, val description: String, val occurredAt: Long? = null, val ownershipConfirmed: Boolean = false,
-    val accountName: String? = null)
+    val accountName: String? = null, val orderPaymentChecked: Boolean = false)
 
 data class NotificationReview(val raw: RawNotificationEntity, val relatedTransaction: TransactionEntity?)
 

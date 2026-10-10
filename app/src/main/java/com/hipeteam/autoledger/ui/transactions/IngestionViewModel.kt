@@ -38,6 +38,8 @@ class IngestionViewModel(
     private val savedState: SavedStateHandle,
     val captureConnected: StateFlow<Boolean> = MutableStateFlow(false),
     val captureWaiting: StateFlow<Int> = MutableStateFlow(0),
+    private val recoverCaptureInbox: suspend () -> Unit = { notifications.resumePending() },
+    val captureQuarantined: StateFlow<Int> = MutableStateFlow(0),
 ) : ViewModel() {
     val reviewDraft: android.os.Bundle? get() = savedState["reviewDraft"]
     fun saveReviewDraft(draft: android.os.Bundle) {
@@ -49,7 +51,8 @@ class IngestionViewModel(
     fun retryReads() { readRetry.value++ }
     val health = notifications.health.mapLatest { listOf(it) }.readCatalog(readRetry)
         .stateIn(viewModelScope,sharing,CatalogReadState())
-    fun recoverPending() = action(cancellable = true) { notifications.completeLearnedSources(settings); notifications.resumePending() }
+    val orderDecisionFailed = notifications.orderDecisionFailed
+    fun recoverPending() = action(cancellable = true) { notifications.completeLearnedSources(settings); recoverCaptureInbox() }
     val transactionReadState = notifications.transactions.readCatalog(readRetry)
         .stateIn(viewModelScope,sharing,CatalogReadState())
     val transactions = transactionReadState.mapLatest { it.values }.stateIn(viewModelScope,sharing,emptyList())
@@ -62,6 +65,8 @@ class IngestionViewModel(
     fun closeRawDetail() { mutableRawDetail.value = null }
     fun openRawDetail(id: Long) = action { mutableRawDetail.value = notifications.rawDetail(id) }
     val sources = settings.sources.stateIn(viewModelScope, sharing, emptyMap())
+    val amountsHidden = settings.amountsHidden.stateIn(viewModelScope,sharing,true)
+    fun setAmountsHidden(value: Boolean) = action { settings.setAmountsHidden(value) }
     val sourceSetupPrompt = settings.sourceSetupPrompt.mapLatest<Boolean,Boolean?> { it }.stateIn(viewModelScope,sharing,null)
     fun dismissSourceSetup() = action { settings.dismissSourceSetup() }
     private val mutableSourceAddError = MutableStateFlow(false)

@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hipeteam.autoledger.R
@@ -31,7 +32,7 @@ internal fun accountLabel(account: AccountOverview,extended: List<com.hipeteam.a
 }
 
 @Composable
-internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,showTitle: Boolean = true,onOpenHistory: (() -> Unit)? = null,onBack: () -> Unit) {
+internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,showTitle: Boolean = true,onOpenHistory: (() -> Unit)? = null,hasAccess: () -> Boolean,openAccess: () -> Unit,onHealth: () -> Unit,onBack: () -> Unit) {
     val extended by capture.extendedSources.collectAsStateWithLifecycle()
     val sources by capture.sources.collectAsStateWithLifecycle()
     val state by vm.accountReadState.collectAsStateWithLifecycle()
@@ -42,9 +43,9 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
         if(!review) TextButton(onClick = goBack) { Text(tr(if(history) R.string.navigation_back else R.string.ui_quay_lai_cai_at)) }
-        if(review) NotificationReviewScreen(capture) { review = false }
+        if(review) NotificationReviewScreen(capture,hasAccess = hasAccess,openAccess = openAccess,onHealth = onHealth) { review = false }
         else if(history) HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { review = true; capture.showDismissed(false) })
-        else LazyColumn(Modifier.padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyColumn(Modifier.testTag("accounts-list").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 if(showTitle) Text(tr(R.string.accounts_title),style = MaterialTheme.typography.headlineSmall)
                 Text(tr(R.string.accounts_help),style = MaterialTheme.typography.bodyMedium)

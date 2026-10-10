@@ -18,11 +18,21 @@ import java.time.format.FormatStyle
 @Composable
 internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: String) {
     var custom by rememberSaveable { mutableStateOf(false) }
-    SegmentedOptions(range.period.name,listOf(ReportPeriod.DAY to R.string.report_day,ReportPeriod.WEEK to R.string.report_week,
+    val periods = listOf(ReportPeriod.DAY to R.string.report_day,ReportPeriod.WEEK to R.string.report_week,
         ReportPeriod.MONTH to R.string.report_month,ReportPeriod.YEAR to R.string.report_year,
-        ReportPeriod.CUSTOM to R.string.report_custom).map { it.first.name to tr(it.second) }) {
+        ReportPeriod.CUSTOM to R.string.report_custom).map { it.first.name to tr(it.second) }
+    val selectPeriod: (String) -> Unit = {
         val period = ReportPeriod.valueOf(it)
         if(period == ReportPeriod.CUSTOM) custom = true else vm.choosePeriod(period)
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if(maxWidth < 320.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                periods.forEach { (id,label) ->
+                    FilterChip(selected = range.period.name == id,onClick = { selectPeriod(id) },label = { Text(label,maxLines = 1) })
+                }
+            }
+        } else SegmentedOptions(range.period.name,periods,onSelect = selectPeriod)
     }
     val (start,end) = range.dates()
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(com.hipeteam.autoledger.i18n.AppText.locale())

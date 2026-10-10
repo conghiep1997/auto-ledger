@@ -49,10 +49,10 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
         finally { appLoading = false }
     }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var access by remember { mutableStateOf(hasAccess()) }
+    val access = rememberNotificationAccess(hasAccess)
     DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _,event ->
-            if(event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { access = hasAccess(); appRefresh++ }
+            if(event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { appRefresh++ }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -79,27 +79,6 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
     val extendedSources by vm.extendedSources.collectAsStateWithLifecycle()
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp).testTag("source-settings-list"),verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if(sources.values.none { it.isNotBlank() } && extendedSources.isEmpty()) Text(tr(R.string.ux_sources_intro),style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { showPicker = true },enabled = !busy,modifier = Modifier.fillMaxWidth()) { LedgerIcon(LedgerSymbol.PLUS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.source_add_apps)) }
-                    if(appLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-        }
-        items(sources.filterValues { it.isNotBlank() }.entries.toList(),key = { "configured-${it.key}" }) { (source,name) ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(installed.firstOrNull { it.packageName == name }?.label ?: source.name,style = MaterialTheme.typography.titleMedium)
-                    Text(tr(R.string.source_capture_on),style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { removingBuiltin = source.name },enabled = !busy) {
-                        LedgerIcon(LedgerSymbol.DELETE); Spacer(Modifier.width(6.dp)); Text(tr(R.string.ux_remove_source))
-                    }
-                }
-            }
-        }
-        item { ExtendedSourcesPanel(vm,installed,showManualAdd = false) }
-        item {
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr(R.string.ux_notification_access),style = MaterialTheme.typography.titleMedium)
@@ -116,6 +95,27 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
                 }
             }
         }
+        item {
+            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if(sources.values.none { it.isNotBlank() } && extendedSources.isEmpty()) Text(tr(R.string.ux_sources_intro),style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { showPicker = true },enabled = !busy,modifier = Modifier.fillMaxWidth()) { LedgerIcon(LedgerSymbol.PLUS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.source_add_apps)) }
+                    if(appLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
+        items(sources.filterValues { it.isNotBlank() }.entries.toList(),key = { "configured-${it.key}" }) { (source,name) ->
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(installed.firstOrNull { it.packageName == name }?.label ?: source.name,style = MaterialTheme.typography.titleMedium)
+                    Text(tr(if(!access) R.string.ux_access_needed else if(!connected) R.string.ux_access_reconnecting else R.string.source_capture_on),style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { removingBuiltin = source.name },enabled = !busy) {
+                        LedgerIcon(LedgerSymbol.DELETE); Spacer(Modifier.width(6.dp)); Text(tr(R.string.ux_remove_source))
+                    }
+                }
+            }
+        }
+        item { ExtendedSourcesPanel(vm,installed,showManualAdd = false,access = access) }
         if(appError) item { Text(tr(R.string.selection_load_error),color = MaterialTheme.colorScheme.error) }
         item { TextButton(onClick = { showAdvanced = !showAdvanced }) {
             LedgerIcon(LedgerSymbol.SETTINGS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.source_advanced_options))
@@ -126,7 +126,7 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
                 Text(tr(R.string.grouping_help),style = MaterialTheme.typography.bodySmall)
             }
             Text(tr(R.string.ux_advanced_source_help),style = MaterialTheme.typography.bodySmall)
-            ExtendedSourcesPanel(vm,installed,showManualAdd = true,showSources = false)
+            ExtendedSourcesPanel(vm,installed,showManualAdd = true,showSources = false,access = access)
             Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(status),style = MaterialTheme.typography.bodySmall)
         }
         if(showAdvanced) items(TransactionSource.entries.filter { it != TransactionSource.UNKNOWN && it != TransactionSource.GENERIC }) { source ->

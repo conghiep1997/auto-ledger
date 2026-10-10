@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compat_source_retry">Không đọc được cấu hình nguồn; sẽ thử lại tự động.</string>
+    <string name="compat_intake_waiting">Thông báo đã nhận chờ ghi vào lịch sử: %1$d</string>
+    <string name="compat_intake_full">Hộp chờ đã đầy; thông báo mới chưa được lưu. Hãy kiểm tra dung lượng và đối chiếu giao dịch trong ứng dụng nguồn.</string>
+    <string name="compat_restricted_settings">Nếu quyền đọc thông báo bị khóa sau khi cài APK, mở Thông tin ứng dụng → menu → Cho phép cài đặt bị hạn chế (nếu máy có mục này), rồi quay lại cấp quyền. Chỉ cho phép khi bạn tin cậy ứng dụng.</string>
+    <string name="compat_app_info">Mở thông tin ứng dụng</string>
+    <string name="compat_settings_unavailable">Không mở được cài đặt trên máy này. Hãy vào Cài đặt → Ứng dụng → AutoLedger.</string>
+    <string name="compat_profile_scope">Chỉ thu thông báo từ ứng dụng cùng profile Android với AutoLedger. Bản nhân bản, vùng riêng tư và profile công việc chưa được hỗ trợ; hãy dùng ứng dụng nguồn trong profile này.</string>
+    <string name="compat_background_help">Nếu thu nhận bị ngắt, mở lại AutoLedger và kiểm tra quyền đọc thông báo cùng cài đặt pin/chạy nền của máy. Thông báo đã đóng trong thời gian bị ngắt có thể không lấy lại được.</string>
+</resources>

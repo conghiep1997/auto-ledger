@@ -5,6 +5,8 @@ import com.hipeteam.autoledger.transaction.model.TransactionType
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class SourcePurpose { FINANCIAL, ORDERS }
+
 /** Package identity is stable; labels never establish trust or transaction identity. */
 data class ExtendedSource(
     val packageName: String,
@@ -12,6 +14,7 @@ data class ExtendedSource(
     val accountType: AccountType = AccountType.BANK_ACCOUNT,
     val enabled: Boolean = true,
     val rules: List<LearnedNotificationRule> = emptyList(),
+    val purpose: SourcePurpose = SourcePurpose.FINANCIAL,
 ) {
     fun validate() {
         require(Regex("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+").matches(packageName) && packageName.length <= 255)
@@ -36,7 +39,7 @@ object ExtendedSourceCodec {
         return JSONArray().apply { sources.forEach { source ->
             source.validate()
             put(JSONObject().put("package",source.packageName).put("label",source.label).put("kind",source.accountType.name)
-                .put("enabled",source.enabled).put("rules",JSONArray().apply { source.rules.forEach {
+                .put("enabled",source.enabled).put("purpose",source.purpose.name).put("rules",JSONArray().apply { source.rules.forEach {
                     put(JSONObject().put("before",it.before).put("after",it.after).put("type",it.type.name).put("variableFields",it.variableFields))
                 } }))
         } }.toString()
@@ -52,7 +55,9 @@ object ExtendedSourceCodec {
             ExtendedSource(item.getString("package"),item.getString("label"),AccountType.valueOf(item.getString("kind")),item.getBoolean("enabled"),
                 (0 until rules.length()).map { rules.getJSONObject(it).let { rule ->
                     LearnedNotificationRule(rule.getString("before"),rule.getString("after"),TransactionType.valueOf(rule.getString("type")),rule.optBoolean("variableFields",false))
-                } }).also { it.validate() }
+                } }, if(item.has("purpose")) SourcePurpose.valueOf(item.getString("purpose")) else
+                    suggestedSourcePurpose(InstalledSourceApp(item.getString("package"),item.getString("label"))))
+                .also { it.validate() }
         }.also { require(it.map { source -> source.packageName }.distinct().size == it.size) }
     }
 }

@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>,extras: CreationExtras): T {
                 return when {
-                    modelClass.isAssignableFrom(IngestionViewModel::class.java) -> IngestionViewModel(app.notifications,app.settings,app.captureStatus,extras.createSavedStateHandle(),app.captureConnected,app.captureWaiting) as T
+                    modelClass.isAssignableFrom(IngestionViewModel::class.java) -> IngestionViewModel(app.notifications,app.settings,app.captureStatus,extras.createSavedStateHandle(),app.captureConnected,app.captureWaiting,app::recoverCapturedNotifications,app.captureQuarantined) as T
                     modelClass.isAssignableFrom(LedgerViewModel::class.java) -> LedgerViewModel(app.ledger,app.notifications,app.settings,app.backup) as T
                     else -> error("Unknown ViewModel")
                 }

@@ -12,7 +12,7 @@ import java.util.Locale
 
 /** Conservative offline recognition for explicitly selected apps, independent of bank branding. */
 object GenericNotificationParser {
-    const val VERSION = 5
+    const val VERSION = 6
     private val combiningMarks = Regex("\\p{M}+")
     private val whitespace = Regex("\\s+")
     private val numbers = Regex("[0-9][0-9.,]*")
@@ -24,11 +24,11 @@ object GenericNotificationParser {
         .replace('−','-').replace(whitespace," ").trim()
     private val money = Regex("(?<![a-z0-9.,])([+-]?)\\s*([0-9][0-9.,]*)\\s*(?:vnd|₫|dong|d)(?![a-z])")
     private val balance = Regex("(?:so du|balance|han muc|limit|du no|outstanding|sd)\\s*(?:con lai|kha dung|available)?\\s*[:=]?\\s*$")
-    private val blocked = Regex("\\b(?:otp|pending|failed|declined|unsuccessful|promotion|cashback offer)\\b|that bai|tu choi|khong thanh cong|dang xu ly|cho xu ly|du kien|sap toi|khuyen mai|uu dai|sao ke|statement|minimum payment|thanh toan toi thieu|den han|due date|du no|repayment|tra no|thanh toan (?:du no|the tin dung)|da thanh toan the")
+    private val blocked = Regex("\\b(?:otp|pending|failed|declined|unsuccessful|unpaid|not paid|not yet paid|payment due|promotion|cashback offer)\\b|that bai|tu choi|khong thanh cong|dang xu ly|cho xu ly|du kien|sap toi|khuyen mai|uu dai|sao ke|statement|minimum payment|thanh toan toi thieu|den han|due date|du no|repayment|tra no|thanh toan (?:du no|the tin dung)|da thanh toan the")
     private val cancelled = Regex("\\b(?:cancelled|canceled|cancel|cancellation|rejected|aborted|void|voided|not completed|not processed|not successful)\\b|\\b(?:da |bi |yeu cau )?huy(?: bo)?\\b|chua (?:thuc hien|hoan tat|thanh cong)|khong (?:thuc hien|hoan tat)")
     private val refund = Regex("hoan tien|hoan tra|refund(?:ed)?|reversal")
-    private val credit = Regex("ghi co|bao co|nhan (?:duoc )?(?:tien|chuyen khoan)|tien vao|credited|received|credit entry")
-    private val debit = Regex("ghi no|bao no|tien ra|da thanh toan|thanh toan thanh cong|payment successful|paid|purchase|debited|chi tieu|rut tien|da chuyen|chuyen tien thanh cong")
+    private val credit = Regex("ghi co|bao co|nhan (?:duoc )?(?:tien|chuyen khoan)|tien vao|\\bcredited\\b|\\b(?:money|payment|funds|credit) received\\b|\\breceived (?:money|payment|funds|credit)\\b|credit entry")
+    private val debit = Regex("ghi no|bao no|tien ra|da thanh toan|thanh toan thanh cong|payment successful|\\bpaid\\b|\\bpurchase\\b|\\bdebited\\b|chi tieu|rut tien|da chuyen|chuyen tien thanh cong")
     private val activity = Regex("giao dich|bien dong|transaction|ghi [cn]o|bao [cn]o|nhan tien|chuyen tien|thanh toan|chi tieu|rut tien|credited|debited|payment|paid|purchase|received|refund|hoan tien|\\b(?:ps|tk)\\b")
 
     // Only explicitly labelled, delimited values vary; amounts and booking words remain checked globally.
@@ -67,6 +67,8 @@ object GenericNotificationParser {
 
     fun parse(input: NotificationInput,source: ExtendedSource): ParseResult {
         if(!source.enabled || input.packageName != source.packageName) return fail(ParseStatus.UNSUPPORTED,"SOURCE_DISABLED")
+        if(source.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+            return fail(ParseStatus.AMBIGUOUS,"ORDER_REQUIRES_REVIEW")
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return fail(ParseStatus.UNSUPPORTED,"NON_TRANSACTION")
         val text = normalize(input.rawText)
         if(text.length > 4096) return fail(ParseStatus.UNSUPPORTED,"GENERIC_CONTENT_TOO_LONG")

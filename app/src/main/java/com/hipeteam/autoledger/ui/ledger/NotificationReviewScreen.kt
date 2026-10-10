@@ -25,11 +25,18 @@ import com.hipeteam.autoledger.data.db.CategoryEntity
 import com.hipeteam.autoledger.data.db.DefaultCategories
 import com.hipeteam.autoledger.data.repository.*
 import com.hipeteam.autoledger.ui.transactions.IngestionViewModel
+import com.hipeteam.autoledger.ui.transactions.CaptureAccessReminder
+import com.hipeteam.autoledger.ui.transactions.rememberNotificationAccess
+import androidx.compose.ui.platform.testTag
 import java.time.*
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boolean = true,onBack: () -> Unit) {
+internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boolean = true,hasAccess: () -> Boolean,openAccess: () -> Unit,onHealth: () -> Unit,onBack: () -> Unit) {
+    val access = rememberNotificationAccess(hasAccess)
+    val connected by capture.captureConnected.collectAsStateWithLifecycle()
+    val waiting by capture.captureWaiting.collectAsStateWithLifecycle()
+    val hidden by capture.amountsHidden.collectAsStateWithLifecycle()
     val readState by capture.reviewReadState.collectAsStateWithLifecycle()
     val rows = readState.values
     val page by capture.reviewPage.collectAsStateWithLifecycle()
@@ -37,11 +44,19 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
     val count by capture.reviewCount.collectAsStateWithLifecycle()
     val error by capture.reviewError.collectAsStateWithLifecycle()
     val busy by capture.busy.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("notification-review-list").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if(!access || !connected) item { CaptureAccessReminder(access,connected,openAccess,onHealth) }
+        if(waiting > 0) item {
+            Text(tr(R.string.compat_intake_waiting,waiting))
+            TextButton(onClick = onHealth) { Text(tr(R.string.health_title)) }
+        }
         item {
             TextButton(onClick = onBack) { Text(tr(R.string.ui_quay_lai_giao_dich)) }
             if(showTitle) Text(tr(R.string.ui_thong_bao_can_kiem_tra),style = MaterialTheme.typography.headlineSmall)
             Text(tr(R.string.ui_xac_nhan_noi_dung_truoc_khi_ghi),style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { capture.setAmountsHidden(!hidden) },enabled = !busy) {
+                Text(tr(if(hidden) R.string.amounts_show else R.string.amounts_hide))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !dismissed,onClick = { capture.showDismissed(false) },label = { Text(tr(R.string.ui_can_kiem_tra, count)) })
                 FilterChip(selected = dismissed,onClick = { capture.showDismissed(true) },label = { Text(tr(R.string.ui_a_bo_qua)) })
@@ -54,7 +69,7 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
         }
         else if(readState.status == CatalogReadStatus.LOADING) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         else if(rows.isEmpty()) item {
-            EmptyState(if(dismissed) tr(R.string.ui_khong_co_thong_bao_a_bo_qua) else tr(R.string.ui_a_kiem_tra_het_trang_nay),
+            EmptyState(if(dismissed) tr(R.string.ui_khong_co_thong_bao_a_bo_qua) else if(!access || !connected || waiting > 0) tr(R.string.review_capture_incomplete) else tr(R.string.ui_a_kiem_tra_het_trang_nay),
                 if(page > 0) tr(R.string.ui_quay_ve_trang_truoc_e_xem_cac) else tr(R.string.ui_thong_bao_chua_u_thong_tin_se))
         }
         items(rows,key = { it.id }) { raw ->
@@ -65,8 +80,8 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
                         Text(notificationSourceName(raw.packageName,raw.source),style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.primary)
                         Text(if(dismissed) tr(R.string.ui_a_bo_qua) else tr(R.string.ui_chua_ghi_nhan),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(raw.title?.ifBlank { null } ?: tr(R.string.ui_thong_bao, raw.id),style = MaterialTheme.typography.titleMedium)
-                    Text(raw.preview,
+                    Text(if(hidden) tr(R.string.ui_thong_bao, raw.id) else raw.title?.ifBlank { null } ?: tr(R.string.ui_thong_bao, raw.id),style = MaterialTheme.typography.titleMedium)
+                    Text(if(hidden) tr(R.string.review_hidden_preview) else raw.preview,
                         maxLines = 3,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
                     Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(if(dismissed) tr(R.string.ui_cham_e_khoi_phuc) else tr(R.string.ui_cham_e_xac_nhan_hoac_bo_qua),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
@@ -104,6 +119,7 @@ private fun notificationSourceName(packageName: String,source: String): String {
         ?: installedName ?: if(source == "GENERIC" || source == "UNKNOWN") packageName else sourceLabel(source)
 }
 internal fun reviewExplanation(status: String, reason: String?, summary: Boolean) = when {
+    reason == "ORDER_REQUIRES_REVIEW" -> tr(R.string.order_source_help)
     summary -> tr(R.string.ui_thong_bao_tong_hop_hay_kiem_tra)
     reason in listOf("GENERIC_UNCLEAR_AMOUNT","CONFLICTING_LEARNED_RULES") -> tr(R.string.review_reason_amount)
     reason == "GENERIC_UNCLEAR_DIRECTION" -> tr(R.string.review_reason_direction)
@@ -153,7 +169,7 @@ internal fun QuickCategoryPicker(value: String,categories: List<CategoryEntity>,
 @Composable
 internal fun ManualNotificationDialog(review: NotificationReview,categories: List<CategoryEntity>,zone: String,
     busy: Boolean,error: String?,onClose: () -> Unit,onSave: (ManualEntry) -> Unit,onDismiss: (Boolean) -> Unit,onOpenRelated: (Long) -> Unit,onAcceptRelated: () -> Unit,recentIds: List<String> = emptyList(),
-    initialDraft: android.os.Bundle? = null,onDraftChange: (android.os.Bundle) -> Unit = {},onLearn: ((ManualEntry) -> Unit)? = null) {
+    initialDraft: android.os.Bundle? = null,onDraftChange: (android.os.Bundle) -> Unit = {},onLearn: ((ManualEntry) -> Unit)? = null,isOrderSource: Boolean = false) {
     val raw = review.raw
     var diagnostics by rememberSaveable(raw.id) { mutableStateOf(false) }
     var exportSample by rememberSaveable(raw.id) { mutableStateOf(false) }
@@ -162,6 +178,8 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
     val hintedCategory = categories.find { it.enabled && it.id == hint.category }
     val hintedDescription = hintedCategory?.let(::categoryLabel).orEmpty()
     val draft = remember(raw.id) { initialDraft?.takeIf { it.getLong("id") == raw.id } }
+    val orderReview = isOrderSource || raw.reason == "ORDER_REQUIRES_REVIEW"
+    var orderPaymentChecked by rememberSaveable(raw.id) { mutableStateOf(draft?.getBoolean("orderPaymentChecked") ?: false) }
     var type by rememberSaveable(raw.id) { mutableStateOf(draft?.getString("type") ?: hint.type.orEmpty()) }
     var direction by rememberSaveable(raw.id) { mutableStateOf(draft?.getString("direction") ?: when(hint.type) { "EXPENSE" -> "DEBIT"; "INCOME" -> "CREDIT"; else -> "" }) }
     var amount by rememberSaveable(raw.id) { mutableStateOf(draft?.getString("amount") ?: hint.amount?.toString().orEmpty()) }
@@ -184,6 +202,7 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
     // Read fields in composition so every edit schedules a fresh saved-state snapshot.
     val currentDraft = android.os.Bundle().apply {
             putLong("id",raw.id); putString("type",type); putString("direction",direction)
+            putBoolean("orderPaymentChecked",orderPaymentChecked)
             putString("amount",amount); putString("category",category); putString("description",description)
             putString("generatedDescription",generatedDescription); putString("date",date); putString("time",time)
             putString("purpose",purpose); putBoolean("customPurpose",customPurpose)
@@ -193,12 +212,16 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
     SideEffect { onDraftChange(currentDraft) }
     val magnitude = ManualEntryValues.amount(amount)
     val timestamp = if(customTime) ManualEntryValues.time(date,time,zone) else null
-    val canSave = !busy && type.isNotEmpty() && magnitude != null && direction.isNotEmpty() && (!customTime || timestamp != null) && (type != "TRANSFER" || ownsAccounts)
+    val canSave = !busy && type.isNotEmpty() && magnitude != null && direction.isNotEmpty() && (!customTime || timestamp != null) && (type != "TRANSFER" || ownsAccounts) && (!orderReview || orderPaymentChecked)
     val isDismissed = raw.reviewState == "DISMISSED"
     LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) onClose() },title = { Text(if(isDismissed) tr(R.string.ui_thong_bao_a_bo_qua) else tr(R.string.ui_xac_nhan_giao_dich)) },text = {
         Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("${notificationSourceName(raw.packageName,raw.source)} • ${received.format(DateTimeFormatter.ofPattern(tr(R.string.notification_date_pattern),com.hipeteam.autoledger.i18n.AppText.locale()))}",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall)
+            if(orderReview && review.relatedTransaction == null && !isDismissed && !raw.groupSummary) {
+                Text(tr(R.string.order_duplicate_help),style = MaterialTheme.typography.bodySmall)
+                LabeledCheckbox(tr(R.string.order_payment_check),orderPaymentChecked,enabled = !busy) { orderPaymentChecked = it }
+            }
             Text(tr(R.string.review_detected_fields,
                 hint.amount?.let(::money) ?: tr(R.string.review_unknown),
                 hint.type?.let(::typeLabel) ?: tr(R.string.review_unknown)),style = MaterialTheme.typography.bodySmall)
@@ -332,7 +355,7 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
                 Text(tr(R.string.ui_thong_bao_nay_a_lien_quan_en, related.id))
                 OutlinedButton(onClick = { onOpenRelated(related.id) },enabled = !busy) { Text(tr(R.string.ui_mo_giao_dich_a_ghi_nhan)) }
             }
-            if(onLearn != null && review.relatedTransaction == null && !isDismissed && !raw.groupSummary && type in listOf("INCOME","EXPENSE","REFUND")) {
+            if(onLearn != null && !orderReview && review.relatedTransaction == null && !isDismissed && !raw.groupSummary && type in listOf("INCOME","EXPENSE","REFUND")) {
                 OutlinedButton(onClick = { onLearn(ManualEntry(type,direction,requireNotNull(magnitude),category,description,timestamp,ownsAccounts)) },enabled = canSave) {
                     Text(tr(R.string.learning_confirm_and_learn))
                 }
@@ -344,7 +367,7 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
         if(isDismissed) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = { onDismiss(false) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_e_kiem_tra)) }
         else if(review.relatedTransaction != null) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = onAcceptRelated,enabled = !busy) { Text(tr(R.string.ui_a_kiem_tra_giu_giao_dich)) }
         else if(!raw.groupSummary) Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),onClick = {
-            onSave(ManualEntry(type,direction,requireNotNull(magnitude),category,description,timestamp,ownsAccounts))
+            onSave(ManualEntry(type,direction,requireNotNull(magnitude),category,description,timestamp,ownsAccounts,orderPaymentChecked = orderPaymentChecked))
         },enabled = canSave) { Text(tr(R.string.ui_xac_nhan_ghi_nhan)) }
     },dismissButton = { TextButton(onClick = onClose,enabled = !busy) { Text(tr(R.string.ui_e_sau)) } })
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ux_clear_search">Xóa tìm kiếm</string>
+    <string name="ux_remove_source">Gỡ nguồn tiền</string>
+    <string name="ux_remove_source_help">Gỡ %1$s khỏi danh sách? App sẽ ngừng nhận thông báo từ nguồn này và xóa mẫu đã học của nguồn. Các giao dịch đã lưu vẫn được giữ.</string>
+    <string name="ux_stop_builtin_help">Ngừng nhận thông báo từ %1$s? Các giao dịch đã lưu vẫn được giữ. Bạn có thể thêm lại nguồn bất cứ lúc nào.</string>
+    <string name="ux_sources_intro">Chọn app ngân hàng hoặc ví để nhận giao dịch tự động.</string>
+    <string name="ux_notification_access">Quyền đọc thông báo giao dịch</string>
+    <string name="ux_access_needed">Cần bật quyền này để AutoLedger nhận giao dịch từ các app đã chọn.</string>
+    <string name="ux_access_ready">Đã sẵn sàng nhận thông báo.</string>
+    <string name="ux_access_reconnecting">Đã cấp quyền. Dịch vụ đang kết nối lại; mở trạng thái nếu chưa nhận được giao dịch.</string>
+    <string name="ux_allow_access">Bật quyền đọc thông báo</string>
+    <string name="ux_setup_help">Hướng dẫn cấp quyền</string>
+    <string name="ux_hide_help">Thu gọn hướng dẫn</string>
+    <string name="ux_advanced_source_help">Chỉ dùng phần này khi cần thêm nguồn thủ công, học mẫu hoặc xử lý lại thông báo.</string>
+    <string name="ux_delete_budget_help">Xóa giới hạn ngân sách này? Giao dịch đã ghi nhận không bị xóa.</string>
+    <string name="ux_delete_recurring_help">Xóa khoản định kỳ này? Giao dịch đã ghi nhận không bị xóa.</string>
+    <string name="ux_navigation_history">Lịch sử</string>
+</resources>

@@ -20,6 +20,7 @@ class LearnedFeaturesUiTest {
     private var id: Long? = null
     private var previousSelection = com.hipeteam.autoledger.settings.LedgerSelection()
     private var previouslyHidden = false
+    private fun text(id: Int) = compose.activity.getString(id)
     @Before fun rememberPreferences() = runBlocking {
         val app = compose.activity.application as AutoLedgerApplication
         previousSelection = app.settings.ledgerSelection.first().let {
@@ -37,20 +38,19 @@ class LearnedFeaturesUiTest {
         Unit
     }
     @Test fun cashDraftPeriodsPrivacyAndAccountHistoryWorkOnDevice() {
-        compose.onNodeWithText("Tổng quan",useUnmergedTree = true).performClick()
-        compose.onNodeWithContentDescription("Thêm thu chi").performClick()
-        compose.onNodeWithText("Lưu giao dịch").assertIsNotEnabled()
-        compose.onNodeWithText("Số tiền nhập tay (VND)").performTextInput("42000")
-        compose.onNodeWithText("Ghi chú (không bắt buộc)").performScrollTo().performTextInput(note)
+        compose.onNodeWithText(text(R.string.ui_tong_quan),useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription(text(R.string.manual_add)).performClick()
+        compose.onNodeWithText(text(R.string.manual_save)).assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.ui_so_tien_nhap_tay_vnd)).performTextInput("42000")
+        compose.onNodeWithText(text(R.string.manual_note)).performScrollTo().performTextInput(note)
         androidx.test.espresso.Espresso.closeSoftKeyboard()
-        compose.onNodeWithText("Nguồn tiền / ngày giờ").performScrollTo().performClick()
-        compose.onNodeWithText("Tên nguồn tiền (không bắt buộc)").performScrollTo().performTextInput("Synthetic cash wallet")
+        compose.onNodeWithText(text(R.string.manual_account)).performScrollTo().performTextInput("Synthetic cash wallet")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText(note).assertExists()
         screenshot("manual-draft")
-        compose.onNodeWithText("Lưu giao dịch").performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Lưu giao dịch").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText(text(R.string.manual_save)).performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(text(R.string.manual_save)).fetchSemanticsNodes().isEmpty() }
         val app = compose.activity.application as AutoLedgerApplication
         runBlocking {
             val row = app.ledger.history(com.hipeteam.autoledger.data.repository.HistoryFilter(search = note)).first().single()
@@ -59,27 +59,43 @@ class LearnedFeaturesUiTest {
             assertEquals("Synthetic cash wallet",row.accountIdentifier)
             assertTrue(app.database.ledgerDao().evidenceRecords(row.id).isEmpty())
         }
-        compose.onNodeWithText("Ngày").performScrollTo().performClick()
-        compose.onNodeWithText("Xem giao dịch trong kỳ").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText(note).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(note).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.report_day)))
+        compose.onNodeWithText(text(R.string.report_day)).performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText(compose.activity.getString(R.string.history_selected_period)))
+        compose.onNodeWithText(compose.activity.getString(R.string.history_selected_period)).performClick()
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+        compose.waitUntil(10000) { vm.historyReadState.value.values.any { it.description == note } }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText(note))
+        compose.onNodeWithText(note).assertIsDisplayed()
         screenshot("cash-history")
-        compose.onNodeWithText("Thu nhập").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText(note).fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Chi tiêu").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText(note).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Tổng quan",useUnmergedTree = true).performClick()
-        compose.onNodeWithContentDescription("Ẩn số tiền").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Hiện số tiền").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText(text(R.string.ui_thu_nhap)))
+        compose.onNodeWithText(text(R.string.ui_thu_nhap)).performClick()
+        compose.waitUntil(10000) { vm.historyReadState.value.status == com.hipeteam.autoledger.ui.ledger.CatalogReadStatus.READY &&
+            vm.historyReadState.value.values.none { it.description == note } }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText(text(R.string.ui_chi_tieu)))
+        compose.onNodeWithText(text(R.string.ui_chi_tieu)).performClick()
+        compose.waitUntil(10000) { vm.historyReadState.value.values.any { it.description == note } }
+        compose.onNodeWithText(text(R.string.ui_tong_quan),useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasContentDescription(text(R.string.amounts_hide)))
+        compose.onNodeWithContentDescription(text(R.string.amounts_hide)).performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithContentDescription(text(R.string.amounts_show)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("••••••").assertIsDisplayed()
-        compose.onNodeWithText("Phân bổ theo danh mục").assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.ui_phan_bo_theo_danh_muc)).assertDoesNotExist()
         screenshot("hidden-dashboard")
-        compose.onNodeWithText("Cài đặt",useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Nguồn tiền / tài khoản").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Nhập tay • Synthetic cash wallet").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Nhập tay • Synthetic cash wallet").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText(note).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText(note).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.ui_cai_at),useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText(text(R.string.accounts_title)))
+        compose.onNodeWithText(text(R.string.accounts_title)).performClick()
+        val accountLabel = "${text(R.string.manual_source)} • Synthetic cash wallet"
+        compose.waitUntil(10000) { vm.accountReadState.value.values.any { it.accountIdentifier == "Synthetic cash wallet" } }
+        compose.onNodeWithTag("accounts-list").performScrollToNode(hasText(accountLabel))
+        compose.onNodeWithText(accountLabel).performClick()
+        compose.waitUntil(10000) { vm.historyReadState.value.values.any { it.description == note } }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText("••••••"))
+        compose.onNodeWithText(note).assertDoesNotExist()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.amounts_show)).performClick()
+        compose.waitUntil(10000) { !vm.amountsHidden.value }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText(note))
+        compose.onNodeWithText(note).assertIsDisplayed()
     }
     private fun screenshot(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

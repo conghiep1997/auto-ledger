@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_add_apps">Add source</string>
+    <string name="source_picker_help">Choose apps, then tap Add sources.</string>
+    <string name="source_search_apps">Search apps</string>
+    <string name="source_search_example">For example: VIB, MoMo, Grab, Xanh SM…</string>
+    <string name="source_suggested">Suggested</string>
+    <string name="source_all_apps">All apps</string>
+    <string name="source_select_suggested">Select all suggestions</string>
+    <string name="source_search_empty">No matching apps. Search by name or choose All apps.</string>
+    <string name="source_already_added">Already added</string>
+    <string name="source_scan_again">Scan device apps again</string>
+    <string name="source_add_failed">Could not add sources. Try again; up to 50 additional sources are supported.</string>
+    <string name="source_add_count">Add sources (%1$d)</string>
+    <string name="source_capture_on">Notification capture enabled</string>
+    <string name="source_advanced_options">Advanced</string>
+    <string name="source_manager_title">Money sources</string>
+    <string name="source_toolbar">Money sources</string>
+    <string name="source_welcome_question">Which banks or wallets do you use?</string>
+    <string name="source_welcome_help">Choose apps on this device to capture transactions. You can add more sources anytime.</string>
+    <string name="source_find_apps">Find apps on device</string>
+    <string name="source_later">Later</string>
+</resources>

@@ -17,6 +17,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class SettingsRepositoryTest {
+    @Test fun orderSourceDefaultsAndLegacySettingsPreserveReviewOnlyPurpose() = runBlocking {
+        val settings = SettingsRepository(ApplicationProvider.getApplicationContext<Application>())
+        settings.reset()
+        try {
+            settings.addSourceApps(listOf(
+                com.hipeteam.autoledger.source.InstalledSourceApp("test.grab","Grab"),
+                com.hipeteam.autoledger.source.InstalledSourceApp("test.xanh","Xanh SM")))
+            val sources = settings.extendedSources.first()
+            assertEquals(2,sources.size)
+            assertTrue(sources.all { it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS })
+            val encoded = com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(sources)
+            assertEquals(sources,com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(encoded))
+            val legacy = encoded.replace(",\"purpose\":\"ORDERS\"","")
+            assertEquals(sources,com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(legacy))
+            val financial = sources.first().copy(purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL)
+            assertEquals(financial,com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(
+                com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(listOf(financial))).single())
+        } finally { settings.reset() }
+    }
     @Test fun appGroupingIsDefaultAndCardPreferencePersists() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val settings = SettingsRepository(context)

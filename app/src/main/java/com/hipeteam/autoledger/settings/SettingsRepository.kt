@@ -9,6 +9,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val Context.ledgerSettings by preferencesDataStore("source_settings")
 class SettingsRepository(private val context: Context) {
+    internal val captureSources = context.ledgerSettings.data.map { prefs ->
+        com.hipeteam.autoledger.notification.CaptureSources(
+            TransactionSource.entries.filter { it != TransactionSource.UNKNOWN && it != TransactionSource.GENERIC }
+                .associateWith { prefs[key(it)].orEmpty() },
+            com.hipeteam.autoledger.source.ExtendedSourceCodec.decode(prefs[extendedKey]))
+    }.distinctUntilChanged()
     private val separateCardsKey = booleanPreferencesKey("separate_cards")
     val separateCards = context.ledgerSettings.data.map { it[separateCardsKey] ?: false }.distinctUntilChanged()
     suspend fun setSeparateCards(value: Boolean) { context.ledgerSettings.edit { it[separateCardsKey] = value } }
@@ -31,9 +37,10 @@ class SettingsRepository(private val context: Context) {
                 val suggested = listOf(TransactionSource.TPBANK,TransactionSource.VIB,TransactionSource.MOMO)
                     .firstOrNull { com.hipeteam.autoledger.source.matchesSourceApp(it,app) }
                 val source = com.hipeteam.autoledger.source.ExtendedSource(app.packageName,app.label.ifBlank { app.packageName }.take(80),
-                    com.hipeteam.autoledger.source.suggestedSourceKind(app) ?: com.hipeteam.autoledger.transaction.model.AccountType.BANK_ACCOUNT)
+                    com.hipeteam.autoledger.source.suggestedSourceKind(app) ?: com.hipeteam.autoledger.transaction.model.AccountType.BANK_ACCOUNT,
+                    purpose = com.hipeteam.autoledger.source.suggestedSourcePurpose(app))
                 source.validate()
-                if (suggested != null && prefs[key(suggested)].isNullOrBlank()) prefs[key(suggested)] = app.packageName
+                if (source.purpose == com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL && suggested != null && prefs[key(suggested)].isNullOrBlank()) prefs[key(suggested)] = app.packageName
                 else extended.add(source)
             }
             prefs[extendedKey] = com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(extended)

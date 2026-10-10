@@ -10,6 +10,22 @@ import org.junit.Test
 import java.time.Instant
 
 class GenericNotificationParserTest {
+    @Test fun orderStatusesAndNegatedPaymentsNeverBecomeFinancialEntries() {
+        listOf("Order received 100000 VND", "Order unpaid 100000 VND", "Payment not paid 100000 VND",
+            "Payment not yet paid 100000 VND", "Prepaid offer 100000 VND").forEach {
+            assertTrue(it,parse(it) is ParseResult.Failure)
+        }
+        assertEquals(TransactionType.INCOME,transaction("Funds received 100000 VND").type)
+        assertEquals(TransactionType.EXPENSE,transaction("Paid 100000 VND").type)
+    }
+    @Test fun orderSourcesCannotAutoBookEvenWithLearnedRulesOrBankParserMapping() {
+        val sample = "Payment successful 42000 VND"
+        val configured = source.copy(purpose = SourcePurpose.ORDERS,
+            rules = listOf(GenericNotificationParser.learn(sample,"42000",TransactionType.EXPENSE)))
+        assertEquals("ORDER_REQUIRES_REVIEW",(parse(sample,configured) as ParseResult.Failure).reason)
+        val bankMapped = input("Thẻ tín dụng •••• 1234, phát sinh -42,000 đ vào lúc 18:15 08/10/2026.").copy(source = TransactionSource.VIB)
+        assertEquals("ORDER_REQUIRES_REVIEW",(ParserRegistry().parse(bankMapped,listOf(configured)) as ParseResult.Failure).reason)
+    }
     @Test fun vietnameseAndEnglishRecognitionDoesNotDependOnSystemLocale() {
         val previous = java.util.Locale.getDefault()
         try {

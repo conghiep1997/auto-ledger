@@ -1,0 +1,9 @@
+<resources>
+    <string name="debug_diagnostics_ignored">Thông báo ngoài nguồn đã chọn: %1$d</string>
+    <string name="app_name">AutoLedger Debug</string>
+    <string name="debug_diagnostics_title">Chẩn đoán debug</string>
+    <string name="debug_diagnostics_help">200 sự kiện gần nhất của phiên chạy này. Log chỉ chứa nguồn, kết quả và mã lý do; không chứa nội dung thông báo, số tiền, tài khoản hoặc OTP. Để cải thiện parser, chuẩn bị mẫu đã kiểm tra từ thông báo cần xem lại.</string>
+    <string name="debug_diagnostics_copy">Sao chép báo cáo</string>
+    <string name="debug_diagnostics_clear">Xóa log debug</string>
+    <string name="debug_diagnostics_empty">Chưa có sự kiện chẩn đoán trong phiên này.</string>
+</resources>

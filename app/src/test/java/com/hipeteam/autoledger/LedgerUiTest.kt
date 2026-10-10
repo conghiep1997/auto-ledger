@@ -28,6 +28,106 @@ import com.hipeteam.autoledger.ui.theme.AutoLedgerTheme
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LedgerUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var originalSelection: com.hipeteam.autoledger.settings.LedgerSelection
+    private var originalHidden = true
+    @Before fun showAmountsForExistingContentTests() {
+        val settings = (compose.activity.application as AutoLedgerApplication).settings
+        runBlocking {
+            originalSelection = settings.ledgerSelection.first()
+            originalHidden = settings.amountsHidden.first()
+            settings.setAmountsHidden(false)
+        }
+    }
+    @Test fun hiddenAmountsProtectHistoryAndReviewPreviewsAndCanBeRevealed() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val title = "Balance 987654321"
+        val preview = "Unsupported payment 543210 balance 987654321"
+        runBlocking {
+            app.database.ledgerDao().seedCategories(DefaultCategories.values)
+            app.ledger.createManual(java.util.UUID.randomUUID().toString(),com.hipeteam.autoledger.data.repository.ManualEntry("EXPENSE","DEBIT",543210,"OTHER",preview))
+            app.notifications.ingest(com.hipeteam.autoledger.notification.NotificationInput("test.vib","privacy-review",7,java.time.Instant.now(),
+                com.hipeteam.autoledger.source.TransactionSource.VIB,title = title,text = preview))
+            app.settings.setAmountsHidden(true)
+        }
+        compose.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+                .setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter())
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+                .historyReadState.value.values.any { it.amount == 543210L }
+        }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasText("••••••"))
+        compose.onAllNodesWithText(com.hipeteam.autoledger.ui.ledger.money(543210),substring = true).assertCountEquals(0)
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.amounts_show)).performClick()
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            compose.onAllNodesWithText(preview).fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking { app.settings.setAmountsHidden(true) }
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.visual_review_action)).performClick()
+        compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_hidden_preview)))
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_hidden_preview)))
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.onNodeWithText(preview).assertDoesNotExist()
+    }
+    @Test fun uncategorizedTogglePreservesOtherHistoryFilters() {
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+        val original = com.hipeteam.autoledger.data.repository.HistoryFilter(source = "VIB",search = "keep search",account = "test account",start = 1,end = 100000,type = "EXPENSE",status = "IGNORED",page = 2)
+        compose.runOnUiThread { vm.setFilter(original) }
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_chua_phan_loai)).performClick()
+        Assert.assertEquals(original.copy(category = "__UNCATEGORIZED__",page = 0),vm.filter.value)
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_chua_phan_loai)).performClick()
+        Assert.assertEquals(original.copy(page = 0),vm.filter.value)
+    }
+    @Test fun emptyReviewDoesNotClaimCaptureCompleteWithoutAccess() {
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.visual_review_action)).performClick()
+        compose.onNodeWithTag("capture-access-reminder").assertIsDisplayed()
+        compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_capture_incomplete)))
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_a_kiem_tra_het_trang_nay)).assertDoesNotExist()
+    }
+    @Test fun homeShowsNotificationAccessActionWithoutOpeningSettings() {
+        compose.onNodeWithTag("capture-access-reminder").assertIsDisplayed()
+        compose.onNodeWithTag("capture-access-action").assertIsDisplayed()
+    }
+
+    @Test fun accessReminderRefreshesAfterAndroidSettingsAndUsesCorrectAction() {
+        var granted = false
+        val connected = androidx.compose.runtime.mutableStateOf(false)
+        var permissionClicks = 0
+        var healthClicks = 0
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                AutoLedgerTheme {
+                    val access = com.hipeteam.autoledger.ui.transactions.rememberNotificationAccess { granted }
+                    com.hipeteam.autoledger.ui.transactions.CaptureAccessReminder(access,connected.value,
+                        { permissionClicks++ },{ healthClicks++ })
+                }
+            }
+        }
+        compose.onNodeWithTag("capture-access-action").performClick()
+        Assert.assertEquals(1,permissionClicks)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        granted = true
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithTag("capture-access-action").performClick()
+        Assert.assertEquals(1,healthClicks)
+        compose.runOnUiThread { connected.value = true }
+        compose.onNodeWithTag("capture-access-reminder").assertDoesNotExist()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        granted = false
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithTag("capture-access-reminder").assertIsDisplayed()
+        compose.onNodeWithTag("capture-access-action").performClick()
+        Assert.assertEquals(2,permissionClicks)
+    }
     @Test fun monthAndFiltersRestoreAfterActivityRecreation() {
         val app = compose.activity.application as AutoLedgerApplication
         lateinit var expectedMonth: java.time.YearMonth
@@ -55,7 +155,12 @@ class LedgerUiTest {
     @After fun close() {
         val app = compose.activity.application as AutoLedgerApplication
         compose.activityRule.scenario.close()
-        app.appScope.cancel(); app.database.close()
+        app.appScope.cancel()
+        runBlocking {
+            app.settings.saveLedgerSelection(originalSelection)
+            app.settings.setAmountsHidden(originalHidden)
+        }
+        app.database.close()
     }
     @Test fun checkboxLabelTogglesOnceAndRespectsDisabledState() {
         compose.runOnUiThread {

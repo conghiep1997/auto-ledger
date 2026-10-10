@@ -22,8 +22,15 @@ class ManualReviewUiTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(KeepDeviceAwakeRule()).around(compose)
     private var rawId: Long? = null
     private val title = "Mẫu kiểm thử nhập tay ${System.nanoTime()}"
+    private var originalHidden: Boolean? = null
+    @Before fun showAmounts() = runBlocking {
+        val settings = (compose.activity.application as AutoLedgerApplication).settings
+        originalHidden = settings.amountsHidden.first()
+        settings.setAmountsHidden(false)
+    }
     @After fun cleanup() = runBlocking {
         val app = compose.activity.application as AutoLedgerApplication
+        originalHidden?.let { app.settings.setAmountsHidden(it) }
         rawId?.let { id ->
             val transaction = app.database.ledgerDao().linkedTransaction(id)
             app.notifications.deleteRaw(id)

@@ -1,0 +1,4 @@
+<resources>
+    <string name="grouping_separate_cards">Separate cards</string>
+    <string name="grouping_help">Transactions are grouped by app by default. Enable to view cards separately when their last digits are available.</string>
+</resources>

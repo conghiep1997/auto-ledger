@@ -1,0 +1,14 @@
+<resources>
+    <string name="review_reason_amount">Cannot identify one transaction amount; it may be missing or there may be several amounts.</string>
+    <string name="review_reason_direction">An amount was found, but money in or out is unclear.</string>
+    <string name="review_reason_conflict">The amount sign conflicts with the booking words. Please check.</string>
+    <string name="review_reason_card">This card entry needs review: it may be a card payment or refund.</string>
+    <string name="review_reason_non_booking">This may be a statement, promotion or unfinished transaction.</string>
+    <string name="review_reason_evidence">No monetary transaction evidence was found.</string>
+    <string name="review_reason_currency">Foreign currency or summary content requires review.</string>
+    <string name="review_detected_fields">Content suggestions · Amount: %1$s · Type: %2$s</string>
+    <string name="review_unknown">Unknown</string>
+    <string name="review_purpose_missing">No clear spending purpose. Choose a category when confirming.</string>
+    <string name="review_diagnostics">Recognition details</string>
+    <string name="review_diagnostic_values">App: %1$s\nParser source: %2$s\nStatus: %3$s\nReason code: %4$s\nParser version: %5$s\nProcessing attempts: %6$d</string>
+</resources>

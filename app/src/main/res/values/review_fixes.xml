@@ -1,0 +1,10 @@
+<resources>
+    <string name="order_decision_failed">Chưa thể xử lý thanh toán đơn hàng. Thông báo vẫn được giữ; mở Trạng thái thu thập và chọn Khôi phục xử lý.</string>
+    <string name="ux_source_access_needed">Đã bật nguồn · Cần cấp quyền đọc thông báo</string>
+    <string name="ux_source_reconnecting">Đã bật nguồn · Đang kết nối lại</string>
+    <string name="ux_access_short">Cần quyền đọc thông báo giao dịch</string>
+    <string name="ux_connection_short">Dịch vụ thông báo đang kết nối lại</string>
+    <string name="ux_check_short">Kiểm tra</string>
+    <string name="ux_allow_short">Bật quyền</string>
+    <string name="ux_sources_short">Nguồn</string>
+</resources>

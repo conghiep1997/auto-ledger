@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compat_source_retry">Source settings could not be read; an automatic retry is scheduled.</string>
+    <string name="compat_intake_waiting">Received notifications waiting to enter history: %1$d</string>
+    <string name="compat_intake_full">The intake inbox is full; the new notification was not saved. Check free space and reconcile transactions in the source app.</string>
+    <string name="compat_restricted_settings">If notification access is blocked after installing an APK, open App info → menu → Allow restricted settings (if available), then return to grant access. Allow this only if you trust the app.</string>
+    <string name="compat_app_info">Open app info</string>
+    <string name="compat_settings_unavailable">Settings could not be opened on this device. Open Settings → Apps → AutoLedger.</string>
+    <string name="compat_profile_scope">Only notifications from apps in the same Android profile as AutoLedger are captured. Cloned apps, private spaces and work profiles are not supported; use the source app in this profile.</string>
+    <string name="compat_background_help">If capture disconnects, reopen AutoLedger and check notification access and device battery/background settings. Notifications dismissed during downtime may not be recoverable.</string>
+</resources>

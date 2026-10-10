@@ -169,8 +169,32 @@ interface LedgerDao {
     fun observeMoMoSamples(packageName: String): Flow<List<RawNotificationEntity>>
     @Insert suspend fun insertTransaction(t: TransactionEntity): Long
     @Update suspend fun updateTransaction(t: TransactionEntity)
+    @Delete suspend fun deleteTransaction(t: TransactionEntity)
     @Query("SELECT * FROM transactions WHERE identity = :identity") suspend fun byIdentity(identity: String): TransactionEntity?
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: Long): TransactionEntity?
+    @Query("""SELECT t.* FROM transactions t
+        WHERE t.status='ACTIVE' AND t.entryOrigin='PARSER' AND t.amount=:amount AND t.currency=:currency AND t.direction=:direction
+        AND t.transactionTime BETWEEN :start AND :end
+        AND (t.source IN ('TPBANK','VIB','MOMO') OR t.source='GENERIC')
+        AND NOT EXISTS (SELECT 1 FROM transfer_links x WHERE x.transactionId=t.id)
+        AND NOT EXISTS (SELECT 1 FROM transaction_raw_links l JOIN raw_notifications r ON r.id=l.rawId
+            WHERE l.transactionId=t.id AND r.reason IN ('ORDER_MATCHED_BANK','ORDER_MATCHED_LATE_BANK'))
+        ORDER BY t.id""")
+    suspend fun orderPaymentTransactions(amount: Long,currency: String,direction: String,start: Long,end: Long): List<TransactionEntity>
+    @Query("""SELECT DISTINCT t.* FROM transactions t
+        JOIN transaction_raw_links l ON l.transactionId=t.id
+        JOIN raw_notifications r ON r.id=l.rawId
+        WHERE r.reviewState='CONFIRMED' AND r.reason='ORDER_AUTO_RECORDED'
+        AND t.status='ACTIVE' AND t.entryOrigin='PARSER' AND t.amount=:amount AND t.currency=:currency
+        AND t.direction=:direction AND t.transactionTime BETWEEN :start AND :end
+        AND NOT EXISTS (SELECT 1 FROM transfer_links x WHERE x.transactionId=t.id)
+        ORDER BY t.id""")
+    suspend fun autoRecordedOrderTransactions(amount: Long,currency: String,direction: String,start: Long,end: Long): List<TransactionEntity>
+    @Query("""SELECT * FROM raw_notifications WHERE reviewState='OPEN' AND source='GENERIC'
+        AND receivedAt BETWEEN :start AND :end ORDER BY id""")
+    suspend fun nearbyOpenNotifications(start: Long,end: Long): List<RawNotificationEntity>
+    @Query("SELECT * FROM raw_notifications WHERE reviewState='OPEN' AND reason='ORDER_REQUIRES_REVIEW' ORDER BY id")
+    suspend fun openOrderNotifications(): List<RawNotificationEntity>
     @Query("""
         SELECT t.id, t.source, t.accountType, t.accountIdentifier, t.transactionTime,
                t.direction, t.amount, t.currency, COALESCE(t.descriptionOverride, t.description) AS description,

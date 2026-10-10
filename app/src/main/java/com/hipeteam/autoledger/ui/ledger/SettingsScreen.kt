@@ -19,7 +19,7 @@ internal enum class SettingsPage { MAIN, CATALOG, ACCOUNTS, HEALTH, SOURCES }
 
 @Composable
 internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasAccess: () -> Boolean,openAccess: () -> Unit,page: SettingsPage,onPageChange: (SettingsPage) -> Unit,onBackup: () -> Unit,onRestore: () -> Unit,
-    requestSourcePicker: Boolean = false,onSourcePickerShown: () -> Unit = {},onAccountHistory: (() -> Unit)? = null,onExport: () -> Unit) {
+    requestSourcePicker: Boolean = false,onSourcePickerShown: () -> Unit = {},onAccountHistory: (() -> Unit)? = null,onReview: () -> Unit = {},onExport: () -> Unit) {
     var deleteAll by rememberSaveable { mutableStateOf(false) }
     var cleanup by rememberSaveable { mutableStateOf(false) }
     var zoneDialog by rememberSaveable { mutableStateOf(false) }
@@ -27,6 +27,8 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
     val retention by vm.retention.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val separateCards by vm.separateCards.collectAsStateWithLifecycle()
+    val access = rememberNotificationAccess(hasAccess)
+    val connected by capture.captureConnected.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
     val language = if(localeManager.applicationLocales.isEmpty) "" else localeManager.applicationLocales[0].language
@@ -39,11 +41,11 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
         return
     }
     if(page == SettingsPage.ACCOUNTS) {
-        AccountsScreen(vm,capture,showTitle = false,onOpenHistory = onAccountHistory) { onPageChange(SettingsPage.MAIN) }
+        AccountsScreen(vm,capture,showTitle = false,onOpenHistory = onAccountHistory,hasAccess = hasAccess,openAccess = openAccess,onHealth = { onPageChange(SettingsPage.HEALTH) }) { onPageChange(SettingsPage.MAIN) }
         return
     }
     if(page == SettingsPage.HEALTH) {
-        CaptureHealthScreen(capture,hasAccess,openAccess,showTitle = false) { onPageChange(SettingsPage.MAIN) }
+        CaptureHealthScreen(capture,hasAccess,openAccess,showTitle = false,onSources = { onPageChange(SettingsPage.SOURCES) },onReview = onReview) { onPageChange(SettingsPage.MAIN) }
         return
     }
     if(page == SettingsPage.SOURCES) {
@@ -58,6 +60,8 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
         item {
             Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr(R.string.ui_nguon_quyen_notification),style = MaterialTheme.typography.titleMedium)
+                Text(tr(if(!access) R.string.ux_access_needed else if(connected) R.string.ux_access_ready else R.string.ux_access_reconnecting),style = MaterialTheme.typography.bodyMedium)
+                if(!access) Button(onClick = openAccess) { Text(tr(R.string.ux_allow_access)) }
                 Button(onClick = { onPageChange(SettingsPage.SOURCES) }) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
                 OutlinedButton(onClick = { onPageChange(SettingsPage.HEALTH) }) { Text(tr(R.string.health_title)) }
             } }

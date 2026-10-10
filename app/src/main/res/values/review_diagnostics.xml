@@ -1,0 +1,14 @@
+<resources>
+    <string name="review_reason_amount">Chưa xác định được một khoản tiền duy nhất; có thể thiếu hoặc có nhiều số tiền.</string>
+    <string name="review_reason_direction">Đã thấy tiền nhưng chưa rõ tiền vào hay tiền ra.</string>
+    <string name="review_reason_conflict">Dấu tiền và nội dung thu/chi mâu thuẫn; cần bạn kiểm tra.</string>
+    <string name="review_reason_card">Giao dịch thẻ cần kiểm tra: có thể là thanh toán thẻ hoặc hoàn tiền.</string>
+    <string name="review_reason_non_booking">Thông báo có thể là sao kê, quảng cáo hoặc giao dịch chưa hoàn tất.</string>
+    <string name="review_reason_evidence">Chưa thấy bằng chứng giao dịch tiền trong thông báo.</string>
+    <string name="review_reason_currency">Có ngoại tệ hoặc nội dung tổng hợp; chưa thể ghi nhận tự động.</string>
+    <string name="review_detected_fields">Gợi ý từ nội dung · Số tiền: %1$s · Loại: %2$s</string>
+    <string name="review_unknown">Chưa xác định</string>
+    <string name="review_purpose_missing">Chưa có mục đích chi tiêu rõ ràng. Bạn chọn danh mục khi xác nhận.</string>
+    <string name="review_diagnostics">Chi tiết nhận diện</string>
+    <string name="review_diagnostic_values">App: %1$s\nNguồn parser: %2$s\nTrạng thái: %3$s\nMã lý do: %4$s\nPhiên bản parser: %5$s\nSố lần xử lý: %6$d</string>
+</resources>

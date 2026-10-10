@@ -1,0 +1,5 @@
+<resources>
+    <string name="review_hidden_preview">Content is hidden to protect amounts and balances. Tap to view details.</string>
+    <string name="review_capture_incomplete">No notifications available to review</string>
+    <string name="capture_quarantined">%1$d damaged notification files quarantined; encrypted copies are retained. New notifications can still be captured. Check missing transactions in the source app.</string>
+</resources>

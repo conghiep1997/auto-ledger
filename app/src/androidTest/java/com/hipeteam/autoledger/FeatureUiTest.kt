@@ -17,9 +17,13 @@ class FeatureUiTest {
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText(compose.activity.getString(R.string.health_title)))
         compose.onNodeWithText(compose.activity.getString(R.string.health_title)).performScrollTo().performClick()
         val label = compose.activity.getString(R.string.health_stored,0L).substringBefore(':')
+        compose.onNodeWithTag("capture-health-list").performScrollToNode(hasText(label,substring=true))
         compose.waitUntil(10000) { compose.onAllNodes(hasText(label,substring=true)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText(compose.activity.getString(R.string.health_help)))
+        compose.onNodeWithTag("capture-health-list").performScrollToNode(hasText(compose.activity.getString(R.string.health_help)))
         compose.onNodeWithText(compose.activity.getString(R.string.health_help)).assertIsDisplayed()
+        compose.onNodeWithTag("capture-health-list").performScrollToNode(hasText(compose.activity.getString(R.string.ui_thiet_lap_nguon_xem_mau)))
+        compose.onNodeWithText(compose.activity.getString(R.string.ui_thiet_lap_nguon_xem_mau)).performClick()
+        compose.onNodeWithTag("screen-title").assertTextEquals(compose.activity.getString(R.string.source_manager_title))
     }
     @Test fun destinationResultSurvivesLockedScreenDisposalBeforePasswordEntry() {
         val visible = androidx.compose.runtime.mutableStateOf(true)
