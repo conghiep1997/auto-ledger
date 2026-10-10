@@ -67,6 +67,8 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     val links = dao.observeLinks()
     val reviewCount = dao.reviewCount()
     val health = dao.captureHealth()
+    val lastConfirmedCapture = dao.lastConfirmedCapture()
+    val sourceCaptureProgress = dao.sourceCaptureProgress()
 
     /** Invalidate queued callbacks and serialize replacement with capture/parsing. */
     suspend fun replaceHistory(block: suspend () -> Unit) = intake.withLock {
@@ -247,7 +249,8 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                             dao.updateTransaction(fresh.copy(id = previous.id, createdAt = previous.createdAt,
                                 updatedAt = Instant.now().toEpochMilli(),
                                 typeOverride = previous.typeOverride, categoryOverride = previous.categoryOverride,
-                                descriptionOverride = previous.descriptionOverride, status = previous.status))
+                                descriptionOverride = previous.descriptionOverride, status = previous.status,
+                                bookingState = previous.bookingState))
                             previous.id
                         }
                         committedTransaction = fresh.copy(id = id)
@@ -353,6 +356,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                             id = existing?.id ?: 0,sourcePackage = stillOpen.packageName,
                             typeOverride = existing?.typeOverride,categoryOverride = existing?.categoryOverride,
                             descriptionOverride = existing?.descriptionOverride,status = existing?.status ?: "ACTIVE",
+                            bookingState = existing?.bookingState ?: "PROVISIONAL",
                             createdAt = existing?.createdAt ?: System.currentTimeMillis())
                         if(hasIdentityConflict(dao.linkedTransaction(rawId),existing,transaction)) return@withTransaction
                         val transactionId = if(existing == null) dao.insertTransaction(transaction) else {
@@ -441,7 +445,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 it.reason in setOf("ORDER_MATCHED_BANK","ORDER_MATCHED_LATE_BANK")
             }) return@withTransaction
             val latestOrder = dao.transaction(orderTransaction.id) ?: return@withTransaction
-            if(latestOrder.entryOrigin != "PARSER" || latestOrder.status != "ACTIVE" || latestOrder.typeOverride != null ||
+            if(latestOrder.entryOrigin != "PARSER" || latestOrder.status != "ACTIVE" || dao.paymentOccurrence(latestOrder.id) != null || latestOrder.typeOverride != null ||
                 latestOrder.categoryOverride != null || latestOrder.descriptionOverride != null || dao.membership(latestOrder.id) != null ||
                 dao.evidence(latestOrder.id).singleOrNull()?.rawId != orderRaw.id) return@withTransaction
             val latestRaw = dao.raw(orderRaw.id)?.takeIf { it.reason == "ORDER_AUTO_RECORDED" && dao.linkedTransaction(it.id)?.id == latestOrder.id }
@@ -463,7 +467,9 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         // Never preserve a user's type override against an incompatible parser direction.
         if(previous.typeOverride == "EXPENSE" && fresh.direction != "DEBIT") return true
         if(previous.typeOverride in listOf("INCOME","REFUND") && fresh.direction != "CREDIT") return true
-        val immutableIdentity = previous.transactionId != null || dao.membership(previous.id) != null
+        val recurringPayment = dao.paymentOccurrence(previous.id) != null
+        if(recurringPayment && previous.effectiveType() != (previous.typeOverride ?: fresh.parsedType)) return true
+        val immutableIdentity = previous.transactionId != null || dao.membership(previous.id) != null || recurringPayment
         if (!immutableIdentity) return false
         return previous.amount != fresh.amount || previous.direction != fresh.direction ||
             previous.currency != fresh.currency || previous.accountIdentifier != fresh.accountIdentifier ||
@@ -505,9 +511,11 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     suspend fun confirmManual(first: Long, second: Long) = processing.withLock {
         db.withTransaction {
             val a = requireNotNull(dao.transaction(first)); val b = requireNotNull(dao.transaction(second))
+            require(a.bookingState == "CONFIRMED" && b.bookingState == "CONFIRMED")
             require(a.id != b.id && a.status == "ACTIVE" && b.status == "ACTIVE")
             require(a.amount == b.amount && a.currency == b.currency && a.direction != b.direction)
             require(dao.membership(first) == null && dao.membership(second) == null)
+            require(dao.paymentOccurrence(first) == null && dao.paymentOccurrence(second) == null)
             val pair = UUID.randomUUID().toString()
             listOf(a,b).forEach { dao.linkTransfer(TransferLink(it.id,pair,"INTERNAL_TRANSFER",Instant.now().toEpochMilli(),it.status)) }
         }
@@ -518,7 +526,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         processing.withLock {
             cancelOrderDecisions()
             db.withTransaction {
-                dao.clearTransactions(); dao.clearRaw(); dao.clearRules(); dao.clearCategories(); dao.clearBudgets(); dao.clearRecurring()
+                dao.clearCheckpoints(); dao.clearTransactions(); dao.clearRaw(); dao.clearRules(); dao.clearCategories(); dao.clearBudgets(); dao.clearRecurring()
                 dao.seedCategories(DefaultCategories.values)
             }
         }
@@ -547,6 +555,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             val b = requireNotNull(dao.transaction(candidate.second))
             require(InternalTransferMatcher.candidate(a.summary(), b.summary()) == candidate)
             require(dao.membership(a.id) == null && dao.membership(b.id) == null)
+            require(dao.paymentOccurrence(a.id) == null && dao.paymentOccurrence(b.id) == null)
             val pair = UUID.randomUUID().toString()
             val now = Instant.now().toEpochMilli()
             listOf(a, b).forEach { dao.linkTransfer(TransferLink(it.id, pair, candidate.kind.name, now, it.status)) }

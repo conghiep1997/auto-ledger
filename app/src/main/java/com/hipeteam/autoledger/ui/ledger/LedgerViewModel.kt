@@ -15,7 +15,7 @@ import java.io.OutputStream
 import java.time.*
 
 data class MonthlyReport(val totals: AccountingTotals?, val categories: List<CategoryTotal> = emptyList(), val error: Boolean = false)
-enum class LedgerDialog { CATEGORY, RULE, HIDE_CATEGORY, APPLY_RULES, TRANSFER, ZONE, CLEANUP, DELETE_ALL, MANUAL_ENTRY, BUDGET, RECURRING }
+enum class LedgerDialog { CATEGORY, RULE, HIDE_CATEGORY, APPLY_RULES, TRANSFER, ZONE, CLEANUP, DELETE_ALL, MANUAL_ENTRY, BUDGET, RECURRING, RECONCILE, RECURRING_PAYMENT }
 enum class DialogSaveStatus { IDLE, SAVING, SAVED, ERROR, CANCELLED }
 data class DialogSaveState(val dialog: LedgerDialog? = null, val status: DialogSaveStatus = DialogSaveStatus.IDLE)
 
@@ -24,9 +24,22 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     private val settings: SettingsRepository,
     private val backup: com.hipeteam.autoledger.backup.EncryptedBackup? = null) : ViewModel() {
     private val sharing = SharingStarted.WhileSubscribed(5000)
+    private val dataRetry = MutableStateFlow(0)
     val zone = settings.reportingZone.stateIn(viewModelScope,sharing,"Asia/Ho_Chi_Minh")
     val amountsHidden = settings.amountsHidden.stateIn(viewModelScope,sharing,true)
     val separateCards = settings.separateCards.stateIn(viewModelScope,sharing,false)
+    val remindersEnabled = settings.remindersEnabled.stateIn(viewModelScope,sharing,false)
+    fun setRemindersEnabled(value: Boolean) = task(success = null) { settings.setRemindersEnabled(value) }
+    val provisionalReadState = ledger.provisionalCount.map { listOf(it) }.readCatalog(dataRetry).stateIn(viewModelScope,sharing,CatalogReadState())
+    val uncategorizedReadState = ledger.uncategorizedCount.map { listOf(it) }.readCatalog(dataRetry).stateIn(viewModelScope,sharing,CatalogReadState())
+    val provisionalCount = provisionalReadState.map { it.values.singleOrNull() ?: 0 }.stateIn(viewModelScope,sharing,0)
+    val uncategorizedCount = uncategorizedReadState.map { it.values.singleOrNull() ?: 0 }.stateIn(viewModelScope,sharing,0)
+    fun checkpoint(key: String) = ledger.checkpoint(key)
+    fun accountBalance(value: AccountCheckpoint,end: Long) = ledger.accountBalance(value,end)
+    fun saveCheckpoint(key: String,balance: Long,asOf: Long) = task(dialog = LedgerDialog.RECONCILE) { ledger.saveCheckpoint(key,balance,asOf) }
+    fun confirmProvisional(id: Long) = task { ledger.confirmProvisional(id); mutableDetail.value = ledger.detail(id,false) }
+    fun recurringCandidates(plan: RecurringEntryEntity) = ledger.planning.candidates(plan,plan.nextDate,ZoneId.of(zone.value))
+    fun matchRecurring(id: String,date: String,payment: Long) = task(dialog = LedgerDialog.RECURRING_PAYMENT) { ledger.planning.match(id,date,payment,ZoneId.of(zone.value)) }
     fun setSeparateCards(value: Boolean) = task(success = null) {
         settings.setSeparateCards(value)
         setFilter(filter.value.copy(account = "",page = 0))
@@ -68,7 +81,7 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     fun removeBudget(id: String) = task { ledger.planning.removeBudget(id) }
     fun saveRecurring(value: RecurringEntryEntity) = task(dialog = LedgerDialog.RECURRING) { ledger.planning.saveRecurring(value) }
     fun removeRecurring(id: String) = task { ledger.planning.removeRecurring(id) }
-    fun postRecurring(id: String,date: String) = task { ledger.planning.post(id,date,ZoneId.of(zone.value)) }
+    fun postRecurring(id: String,date: String,recordSeparatePayment: Boolean = false) = task(dialog = LedgerDialog.RECURRING_PAYMENT) { ledger.planning.post(id,date,ZoneId.of(zone.value),recordSeparatePayment) }
     fun skipRecurring(id: String,date: String) = task { ledger.planning.skip(id,date) }
     fun transferChoices(first: Long,page: Int): Flow<List<TransferChoice>> = ledger.transferChoices(first,page)
     fun retryCatalog() { catalogRetry.update { it + 1 } }
@@ -77,7 +90,9 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     private var selectionEdited = false
     val month = mutableMonth.asStateFlow()
     val filter = mutableFilter.asStateFlow()
-    private val dataRetry = MutableStateFlow(0)
+    val previousSpending = combine(range,zone,dataRetry) { r,z,_ -> r.shift(-1).bounds(ZoneId.of(z)) }
+        .flatMapLatest { (start,end) -> ledger.totals(start,end).map { listOf(AccountingTotals.fromTotals(it).expenses) }.readCatalog(dataRetry) }
+        .stateIn(viewModelScope,sharing,CatalogReadState())
     val chartReadState = combine(range,zone) { range,zone -> range to zone }
         .flatMapLatest { (range,zone) ->
             flow {

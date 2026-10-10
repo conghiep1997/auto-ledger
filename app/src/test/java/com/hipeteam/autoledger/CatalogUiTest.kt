@@ -92,7 +92,10 @@ class CatalogUiTest {
         compose.onNodeWithText(error).assertIsDisplayed()
         runBlocking(Dispatchers.IO) { connection.execSQL(schema) }
         compose.onNodeWithText(tr(R.string.retry_action)).performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText(error).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            compose.onAllNodesWithText(error).fetchSemanticsNodes().isEmpty()
+        }
         assertEquals(month,vm.month.value)
     }
 

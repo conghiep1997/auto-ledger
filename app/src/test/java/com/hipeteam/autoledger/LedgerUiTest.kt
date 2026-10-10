@@ -68,6 +68,10 @@ class LedgerUiTest {
             compose.onAllNodesWithText(preview).fetchSemanticsNodes().isNotEmpty()
         }
         runBlocking { app.settings.setAmountsHidden(true) }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java].amountsHidden.value
+        }
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.visual_review_action)).performClick()
         compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_hidden_preview)))
         compose.onNodeWithText(title).assertDoesNotExist()
@@ -232,6 +236,7 @@ class LedgerUiTest {
         compose.onNodeWithContentDescription("Thêm thu chi").performClick()
         compose.onNodeWithText("Lưu giao dịch").assertIsNotEnabled()
         compose.onNodeWithText("Số tiền nhập tay (VND)").performTextInput("25000")
+        compose.onNodeWithText(compose.activity.getString(com.hipeteam.autoledger.R.string.manual_change_time)).performScrollTo().performClick()
         compose.onNodeWithText("Ghi chú (không bắt buộc)").performScrollTo().performTextInput("Cash test")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Cash test").assertExists()

@@ -18,7 +18,7 @@ fun reportSeries(db: AutoLedgerDatabase,buckets: List<TimeBucket>) : kotlinx.cor
     val query = SimpleSQLiteQuery("""SELECT $bucket AS bucket,
         COALESCE(t.typeOverride,t.parsedType) AS type,SUM(t.amount) AS total
         FROM transactions t LEFT JOIN transfer_links l ON l.transactionId=t.id
-        WHERE t.status='ACTIVE' AND t.transactionTime >= ? AND t.transactionTime < ?
+        WHERE t.status='ACTIVE' AND t.bookingState='CONFIRMED' AND t.transactionTime >= ? AND t.transactionTime < ?
         AND COALESCE(l.kind,'') != 'INTERNAL_TRANSFER'
         AND COALESCE(t.typeOverride,t.parsedType) IN ('INCOME','EXPENSE','REFUND')
         GROUP BY bucket,type ORDER BY bucket""",args.toTypedArray())

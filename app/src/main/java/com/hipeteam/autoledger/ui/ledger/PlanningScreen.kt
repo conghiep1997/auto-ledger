@@ -35,6 +35,7 @@ internal fun PlanningScreen(vm: LedgerViewModel) {
     var removingRecurring by rememberSaveable { mutableStateOf<String?>(null) }
     var budgetDialog by rememberSaveable { mutableStateOf(false) }
     var recurringDialog by rememberSaveable { mutableStateOf(false) }
+    var settling by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(tr(R.string.planning_help),style = MaterialTheme.typography.bodySmall) }
         item {
@@ -64,7 +65,7 @@ internal fun PlanningScreen(vm: LedgerViewModel) {
                 Text(value.name,style = MaterialTheme.typography.titleMedium)
                 Text("${LocalDate.parse(value.nextDate).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(com.hipeteam.autoledger.i18n.AppText.locale()))} · ${tr(when(value.period) { "WEEK" -> R.string.planning_week; "YEAR" -> R.string.planning_year; else -> R.string.planning_month })}")
                 Text(if(hidden) "••••" else money(value.amount))
-                if(value.enabled && LocalDate.parse(value.nextDate) <= LocalDate.now(ZoneId.of(zone))) Button(onClick = { vm.postRecurring(value.id,value.nextDate) },enabled = !busy) { Text(tr(R.string.planning_confirm)) }
+                if(value.enabled && LocalDate.parse(value.nextDate) <= LocalDate.now(ZoneId.of(zone))) Button(onClick = { settling = value.id },enabled = !busy) { Text(tr(R.string.planning_confirm)) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton(onClick = { vm.skipRecurring(value.id,value.nextDate) },enabled = !busy) { Text(tr(R.string.planning_skip)) }; TextButton(onClick = { removingRecurring = value.id },enabled = !busy) { Text(tr(R.string.planning_delete)) } }
             } }
         }
@@ -84,6 +85,9 @@ internal fun PlanningScreen(vm: LedgerViewModel) {
     }
     if(budgetDialog) BudgetDialog(vm) { budgetDialog = false }
     if(recurringDialog) RecurringDialog(vm) { recurringDialog = false }
+    settling?.let { id -> recurring.values.firstOrNull { it.id == id }?.let { plan ->
+        key(id) { RecurringPaymentDialog(plan,vm) { settling = null; vm.dismissDialog(LedgerDialog.RECURRING_PAYMENT) } }
+    } }
 }
 
 @Composable

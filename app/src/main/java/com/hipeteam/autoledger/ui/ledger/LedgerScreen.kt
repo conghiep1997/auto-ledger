@@ -210,6 +210,13 @@ private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,access: Bo
     val recentState by capture.transactionReadState.collectAsStateWithLifecycle()
     val recent = recentState.values
     val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
+    val provisionalCount by vm.provisionalCount.collectAsStateWithLifecycle()
+    val uncategorizedCount by vm.uncategorizedCount.collectAsStateWithLifecycle()
+    val budgets by vm.budgetReadState.collectAsStateWithLifecycle()
+    val recurring by vm.recurringReadState.collectAsStateWithLifecycle()
+    val previousSpending by vm.previousSpending.collectAsStateWithLifecycle()
+    val provisionalState by vm.provisionalReadState.collectAsStateWithLifecycle()
+    val uncategorizedState by vm.uncategorizedReadState.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize().testTag("dashboard").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (!access || !connected) item { CaptureAccessReminder(access,connected,openAccess,onHealth,compact = setupPrompt == false) }
         if (setupPrompt == true) item {
@@ -228,6 +235,31 @@ private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,access: Bo
         }
         item { ReportPeriodControls(vm,range,zone) }
         item { DashboardSummary(report.totals,hidden) { vm.setAmountsHidden(!hidden) } }
+        item {
+            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr(R.string.trust_at_glance),style = MaterialTheme.typography.titleMedium)
+                if(!report.error && (provisionalState.status == CatalogReadStatus.ERROR || uncategorizedState.status == CatalogReadStatus.ERROR)) CatalogReadError(vm::retryData)
+                if(provisionalCount > 0) TextButton(onClick = {
+                    vm.setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter(status = "PROVISIONAL")); onHistory()
+                }) { Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_provisional_count,provisionalCount),color = MaterialTheme.colorScheme.tertiary) }
+                if(uncategorizedCount > 0) TextButton(onClick = {
+                    vm.setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter(category = "__UNCATEGORIZED__",status = "ACTIVE")); onHistory()
+                }) { Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_uncategorized_count,uncategorizedCount)) }
+                if(!hidden) {
+                    val previous = previousSpending.values.singleOrNull()
+                    report.totals?.let { current -> if(previous != null && previousSpending.status == CatalogReadStatus.READY) {
+                        Text(tr(R.string.trust_previous_comparison,money(current.expenses),money(previous)))
+                    } }
+                    budgets.values.firstOrNull { it.categoryId.isEmpty() }?.let { budget ->
+                        Text(tr(R.string.trust_budget_remaining,money(budget.remaining)),color = if(budget.remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                val today = java.time.LocalDate.now(java.time.ZoneId.of(zone))
+                val due = recurring.values.count { it.enabled && java.time.LocalDate.parse(it.nextDate) <= today.plusDays(3) }
+                if(due > 0) Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_due_soon,due))
+                Text(tr(R.string.trust_capture_scope),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } }
+        }
         item {
             OutlinedButton(onClick = onMonthHistory,modifier = Modifier.fillMaxWidth()) {
                 Text(tr(if(range.period == ReportPeriod.MONTH) R.string.history_selected_month else R.string.history_selected_period))
@@ -317,6 +349,7 @@ private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity
                 Text("$displaySource · ${formatter.format(Instant.ofEpochMilli(t.transactionTime))} · ${typeLabel(t.type)}",
                     style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if(t.status == "IGNORED") Text(tr(R.string.ui_a_bo_qua),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.tertiary)
+                if(t.bookingState == "PROVISIONAL") Text(tr(R.string.trust_provisional),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.tertiary)
             }
         }
     }
@@ -423,7 +456,7 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
                 Choice(tr(R.string.ui_loai),filter.type,listOf("" to tr(R.string.ui_tat_ca)) + listOf("INCOME","EXPENSE","TRANSFER","REFUND","UNKNOWN").map { it to typeLabel(it) }) { vm.setFilter(filter.copy(type = it,page = 0)) }
                 Choice(tr(R.string.ui_nguon),filter.source,listOf("" to tr(R.string.ui_tat_ca),"TPBANK" to "TPBank","VIB" to "VIB","MOMO" to "MoMo","GENERIC" to tr(R.string.extended_source_label),"UNKNOWN" to tr(R.string.manual_source))) { vm.setFilter(filter.copy(source = it,page = 0)) }
                 Choice(tr(R.string.ui_danh_muc),filter.category,listOf("" to tr(R.string.ui_tat_ca),"__UNCATEGORIZED__" to tr(R.string.ui_chua_phan_loai)) + categories.filter { it.enabled }.map { it.id to categoryLabel(it) }) { vm.setFilter(filter.copy(category = it,page = 0)) }
-                Choice(tr(R.string.ui_trang_thai),filter.status,listOf("" to tr(R.string.ui_tat_ca),"ACTIVE" to tr(R.string.ui_ang_tinh),"IGNORED" to tr(R.string.ui_bo_qua))) { vm.setFilter(filter.copy(status = it,page = 0)) }
+                Choice(tr(R.string.ui_trang_thai),filter.status,listOf("" to tr(R.string.ui_tat_ca),"ACTIVE" to tr(R.string.ui_ang_tinh),"PROVISIONAL" to tr(R.string.trust_provisional),"IGNORED" to tr(R.string.ui_bo_qua))) { vm.setFilter(filter.copy(status = it,page = 0)) }
             }
 
             TextButton(onClick = { dates = !dates }) { Text(tr(R.string.ui_khoang_ngay)) }

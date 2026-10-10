@@ -51,6 +51,10 @@ class IngestionViewModel(
     fun retryReads() { readRetry.value++ }
     val health = notifications.health.mapLatest { listOf(it) }.readCatalog(readRetry)
         .stateIn(viewModelScope,sharing,CatalogReadState())
+    val lastConfirmedCapture = notifications.lastConfirmedCapture.mapLatest { listOf(it) }.readCatalog(readRetry)
+        .stateIn(viewModelScope,sharing,CatalogReadState())
+    val sourceCaptureProgress = notifications.sourceCaptureProgress.readCatalog(readRetry)
+        .stateIn(viewModelScope,sharing,CatalogReadState())
     val orderDecisionFailed = notifications.orderDecisionFailed
     fun recoverPending() = action(cancellable = true) { notifications.completeLearnedSources(settings); recoverCaptureInbox() }
     val transactionReadState = notifications.transactions.readCatalog(readRetry)

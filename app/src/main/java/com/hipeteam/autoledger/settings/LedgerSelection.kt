@@ -21,7 +21,7 @@ data class LedgerSelection(val month: String? = null, val filter: HistoryFilter 
                     json.getLong("start"),json.getLong("end"),json.getInt("page"),json.optString("account",""))
                 require(filter.source in listOf("","TPBANK","VIB","MOMO","GENERIC","UNKNOWN"))
                 require(filter.type in listOf("","INCOME","EXPENSE","REFUND","TRANSFER","UNKNOWN"))
-                require(filter.status in listOf("","ACTIVE","IGNORED"))
+                require(filter.status in listOf("","ACTIVE","IGNORED","PROVISIONAL"))
                 require(filter.category.length <= 200 && filter.search.length <= 2000)
                 require(filter.account.length <= 300)
                 require(filter.start < filter.end && filter.page in 0..1000000)

@@ -3,7 +3,7 @@
     <string name="order_source_financial">Ngân hàng / ví</string>
     <string name="order_source_orders">Đơn hàng / chuyến đi</string>
     <string name="order_source_review_only">Đơn hàng / chuyến đi · Đối chiếu thanh toán</string>
-    <string name="order_source_help">Thông báo có bằng chứng thanh toán/hoàn tiền rõ ràng được đối chiếu với ngân hàng hoặc ví. Sau 15 giây, nếu không có giao dịch khớp hay thông tin mâu thuẫn, app tự ghi nhận. Giá dự kiến, xác nhận đơn và hoàn tất chuyến đi vẫn cần kiểm tra.</string>
+    <string name="order_source_help">Thông báo có bằng chứng thanh toán/hoàn tiền rõ ràng được đối chiếu với ngân hàng hoặc ví. Sau 15 giây, nếu không có giao dịch khớp hay thông tin mâu thuẫn, app ghi khoản tạm tính. Giá dự kiến, xác nhận đơn và hoàn tất chuyến đi vẫn cần kiểm tra. Khoản tạm tính chưa cộng vào báo cáo và ngân sách cho đến khi xác nhận thanh toán.</string>
     <string name="order_duplicate_help">App tự ghép khi số tiền, chiều giao dịch và thời gian khớp duy nhất. Giao dịch ngân hàng đến muộn có thể thay thế khoản tạm ghi trong khoảng thời gian 5 phút. Với thông báo còn cần kiểm tra, hãy xem lịch sử trước khi ghi thêm để tránh tính hai lần.</string>
     <string name="order_payment_check">Tôi đã kiểm tra: tiền đã thực sự được thanh toán/hoàn và khoản này chưa có trong sổ.</string>
 </resources>

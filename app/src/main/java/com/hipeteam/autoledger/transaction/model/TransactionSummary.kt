@@ -16,6 +16,7 @@ data class TransactionSummary(
     val type: String,
     val status: String,
     val relationKind: String? = null,
+    val bookingState: String = "CONFIRMED",
 ) {
     fun effectiveType(): String = type
 }

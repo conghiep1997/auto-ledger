@@ -49,13 +49,13 @@ internal fun ManualEntryDialog(vm: LedgerViewModel,onClose: () -> Unit) {
                     supportingText = { Text(value?.let { tr(R.string.ui_se_ghi_nhan,money(it)) } ?: tr(R.string.ui_nhap_so_nguyen_duong_hop_le)) })
                 ManualCategoryChoice(category,categories.values,type,enabled) { category = it }
                 if(categories.status == CatalogReadStatus.ERROR) CatalogReadError(vm::retryCatalog)
-                OutlinedTextField(note,{ note = it.take(2000) },enabled = enabled,label = { Text(tr(R.string.manual_note)) },shape = MaterialTheme.shapes.medium,modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(account,{ account = it.take(80) },enabled = enabled,
-                        label = { Text(tr(R.string.manual_account)) },shape = MaterialTheme.shapes.medium,modifier = Modifier.fillMaxWidth(),singleLine = true)
-                    val names = accounts.values.filter { it.source == "UNKNOWN" }.mapNotNull { it.accountIdentifier }.distinct()
-                    if(names.isNotEmpty()) SearchableChoice(tr(R.string.manual_account),account,listOf("" to tr(R.string.account_unspecified)) + names.map { it to it },enabled) { account = it }
+                OutlinedTextField(account,{ account = it.take(80) },enabled = enabled,
+                    label = { Text(tr(R.string.manual_account)) },shape = MaterialTheme.shapes.medium,modifier = Modifier.fillMaxWidth(),singleLine = true)
+                val names = accounts.values.filter { it.source == "UNKNOWN" }.mapNotNull { it.accountIdentifier }.distinct()
+                if(names.isNotEmpty()) SearchableChoice(tr(R.string.manual_account),account,listOf("" to tr(R.string.account_unspecified)) + names.map { it to it },enabled) { account = it }
                 TextButton(onClick = { details = !details },enabled = enabled) { Text(tr(R.string.manual_change_time)) }
                 if(details) {
+                    OutlinedTextField(note,{ note = it.take(2000) },enabled = enabled,label = { Text(tr(R.string.manual_note)) },shape = MaterialTheme.shapes.medium,modifier = Modifier.fillMaxWidth())
                     DateChoice(tr(R.string.select_date),date,enabled) { date = it }
                     TimeChoice(time,enabled) { time = it }
                 }

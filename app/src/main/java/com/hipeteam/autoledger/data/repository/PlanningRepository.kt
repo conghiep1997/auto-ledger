@@ -58,18 +58,49 @@ class PlanningRepository(private val db: AutoLedgerDatabase,private val ledger: 
         require(dao.recurringCount() < 200 || dao.recurringEntry(value.id) != null)
         dao.saveRecurring(value)
     }
-    suspend fun removeRecurring(id: String) = dao.removeRecurring(id)
-    suspend fun post(id: String,dueDate: String,zone: ZoneId): Long = db.withTransaction {
+    suspend fun removeRecurring(id: String) = db.withTransaction {
+        dao.removeRecurringPayments(id)
+        dao.removeRecurring(id)
+    }
+    fun candidates(plan: RecurringEntryEntity,date: String,zone: ZoneId) = LocalDate.parse(date).let { due ->
+        dao.recurringCandidates(plan.amount,plan.type,due.minusDays(3).atStartOfDay(zone).toInstant().toEpochMilli(),
+            due.plusDays(4).atStartOfDay(zone).toInstant().toEpochMilli())
+    }
+    suspend fun match(id: String,date: String,transactionId: Long,zone: ZoneId): Long = db.withTransaction {
+        dao.recurringPayment(id,date)?.let { require(it.transactionId == transactionId); return@withTransaction transactionId }
+        val plan = requireNotNull(dao.recurringEntry(id))
+        require(plan.enabled && plan.nextDate == date)
+        val due = LocalDate.parse(date)
+        require(due <= LocalDate.now(zone))
+        val payment = requireNotNull(dao.transaction(transactionId))
+        require(payment.status == "ACTIVE" && payment.bookingState == "CONFIRMED" && payment.entryOrigin == "PARSER")
+        require(payment.amount == plan.amount && payment.effectiveType() == plan.type && payment.currency == "VND")
+        require(payment.transactionTime >= due.minusDays(3).atStartOfDay(zone).toInstant().toEpochMilli() &&
+            payment.transactionTime < due.plusDays(4).atStartOfDay(zone).toInstant().toEpochMilli())
+        require(dao.membership(transactionId) == null && dao.paymentOccurrence(transactionId) == null)
+        dao.saveRecurringPayment(RecurringPayment(id,date,transactionId))
+        advance(plan)
+        transactionId
+    }
+    private suspend fun advance(plan: RecurringEntryEntity) {
+        val next = RecurringDates.next(plan)
+        dao.saveRecurring(if(next.year > 9998) plan.copy(enabled = false) else plan.copy(nextDate = next.toString()))
+    }
+    suspend fun post(id: String,dueDate: String,zone: ZoneId,recordSeparatePayment: Boolean = false): Long = db.withTransaction {
+        dao.recurringPayment(id,dueDate)?.let { return@withTransaction it.transactionId }
         val identity = UUID.nameUUIDFromBytes("recurring:$id:$dueDate".toByteArray(Charsets.UTF_8)).toString()
         dao.byIdentity("standalone:$identity")?.let { return@withTransaction it.id }
         val plan = requireNotNull(dao.recurringEntry(id))
         require(plan.enabled && plan.nextDate == dueDate)
         val date = LocalDate.parse(dueDate)
         require(date <= LocalDate.now(zone))
+        require(recordSeparatePayment || dao.recurringCandidateCount(plan.amount,plan.type,
+            date.minusDays(3).atStartOfDay(zone).toInstant().toEpochMilli(),
+            date.plusDays(4).atStartOfDay(zone).toInstant().toEpochMilli()) == 0) { "An existing payment needs review" }
         val transactionId = ledger.createManual(identity,ManualEntry(plan.type,if(plan.type == "EXPENSE") "DEBIT" else "CREDIT",
             plan.amount,plan.categoryId,plan.name,date.atStartOfDay(zone).toInstant().toEpochMilli(),accountName = plan.accountName))
-        val next = RecurringDates.next(plan)
-        dao.saveRecurring(if(next.year > 9998) plan.copy(enabled = false) else plan.copy(nextDate = next.toString()))
+        dao.saveRecurringPayment(RecurringPayment(id,dueDate,transactionId))
+        advance(plan)
         transactionId
     }
     /** Skip advances one occurrence without recording money. */

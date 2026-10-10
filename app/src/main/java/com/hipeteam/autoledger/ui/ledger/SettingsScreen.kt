@@ -27,9 +27,14 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
     val retention by vm.retention.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val separateCards by vm.separateCards.collectAsStateWithLifecycle()
+    val reminders by vm.remindersEnabled.collectAsStateWithLifecycle()
     val access = rememberNotificationAccess(hasAccess)
     val connected by capture.captureConnected.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val remindersAllowed = rememberNotificationAccess { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    val reminderPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+        vm.setRemindersEnabled(granted)
+    }
     val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
     val language = if(localeManager.applicationLocales.isEmpty) "" else localeManager.applicationLocales[0].language
     BackHandler(enabled = page != SettingsPage.MAIN) { onPageChange(SettingsPage.MAIN) }
@@ -89,6 +94,13 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
                 }
                 Text(tr(R.string.language_help),style = MaterialTheme.typography.bodySmall)
                 Text(tr(R.string.notification_language_help),style = MaterialTheme.typography.bodySmall)
+                LabeledCheckbox(tr(R.string.trust_reminders),reminders,enabled = !busy) { enabled ->
+                    if(!enabled) vm.setRemindersEnabled(false)
+                    else if(context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.setRemindersEnabled(true)
+                    else reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                Text(tr(R.string.trust_reminders_help),style = MaterialTheme.typography.bodySmall)
+                if(reminders && !remindersAllowed) TextButton(onClick = { reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text(tr(R.string.trust_allow_reminders)) }
             }
         }
         item {

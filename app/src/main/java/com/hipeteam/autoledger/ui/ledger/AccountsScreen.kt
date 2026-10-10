@@ -39,6 +39,7 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
     var history by rememberSaveable { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var reconciling by rememberSaveable { mutableStateOf<String?>(null) }
     val goBack = { if(review) review = false else if(history) history = false else onBack() }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
@@ -61,6 +62,7 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
                     Column(Modifier.padding(16.dp)) {
                         Text(accountLabel(account,extended,sources),style = MaterialTheme.typography.titleMedium)
                         Text(tr(R.string.account_transaction_count,account.count.toString()))
+                        TextButton(onClick = { reconciling = account.key }) { Text(tr(R.string.trust_reconcile)) }
                     }
                 }
             }
@@ -68,4 +70,8 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
         }
     }
     if(adding) ManualEntryDialog(vm) { adding = false }
+    reconciling?.let { key ->
+        val label = state.values.firstOrNull { it.key == key }?.let { accountLabel(it,extended,sources) } ?: key
+        AccountReconcileDialog(key,label,vm) { reconciling = null; vm.dismissDialog(LedgerDialog.RECONCILE) }
+    }
 }

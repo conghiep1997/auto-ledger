@@ -8,6 +8,7 @@ import com.hipeteam.autoledger.settings.SettingsRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 
 open class AutoLedgerApplication : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -41,6 +42,9 @@ open class AutoLedgerApplication : Application() {
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-export-") && it.name.endsWith(".csv") }?.forEach { it.delete() }
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-backup-") && it.name.endsWith(".albk") }?.forEach { it.delete() }
         com.hipeteam.autoledger.i18n.AppText.initialize(this)
+        appScope.launch {
+            settings.remindersEnabled.collect { enabled -> com.hipeteam.autoledger.notification.PlanningReminderReceiver.schedule(this@AutoLedgerApplication,enabled) }
+        }
         captureWaiting.value = captureInbox.pending().size
         captureQuarantined.value = captureInbox.quarantined().size
         appScope.launch { try { restoreRecovery.await(); database.ledgerDao().seedCategories(com.hipeteam.autoledger.data.db.DefaultCategories.values); recoverCapturedNotifications() } catch (e: CancellationException) { throw e } catch (_: Exception) {

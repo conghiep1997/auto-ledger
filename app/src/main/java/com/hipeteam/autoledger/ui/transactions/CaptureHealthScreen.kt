@@ -23,6 +23,8 @@ import com.hipeteam.autoledger.ui.ledger.CatalogReadStatus
 @Composable
 internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean,openAccess: () -> Unit,showTitle: Boolean = true,onSources: () -> Unit = {},onReview: () -> Unit = {},onBack: () -> Unit) {
     val health by vm.health.collectAsStateWithLifecycle()
+    val lastConfirmed by vm.lastConfirmedCapture.collectAsStateWithLifecycle()
+    val sourceProgress by vm.sourceCaptureProgress.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val extended by vm.extendedSources.collectAsStateWithLifecycle()
     val connected by vm.captureConnected.collectAsStateWithLifecycle()
@@ -109,6 +111,13 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
                         SourceHealth.REJECTED -> R.string.capture_source_rejected
                     }),color = if(result == SourceHealth.READY) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
+                    if(sourceProgress.status == CatalogReadStatus.READY) {
+                        val progress = sourceProgress.values.firstOrNull { it.packageName == packageName }
+                        val dateFormat = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+                            .withLocale(com.hipeteam.autoledger.i18n.AppText.locale()).withZone(java.time.ZoneId.systemDefault())
+                        Text(tr(R.string.health_last,progress?.receivedAt?.let { dateFormat.format(java.time.Instant.ofEpochMilli(it)) } ?: tr(R.string.health_none)),style = MaterialTheme.typography.bodySmall)
+                        Text(tr(R.string.trust_last_success,progress?.confirmedAt?.let { dateFormat.format(java.time.Instant.ofEpochMilli(it)) } ?: tr(R.string.health_none)),style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             OutlinedButton(onClick = onSources) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
@@ -124,6 +133,11 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
             Text(tr(R.string.health_failed,row.failed))
             Text(tr(R.string.health_review,row.review))
             Text(tr(R.string.capture_review_help),style = MaterialTheme.typography.bodySmall)
+            if(lastConfirmed.status == CatalogReadStatus.READY) Text(tr(R.string.trust_last_success,lastConfirmed.values.singleOrNull()?.let {
+                java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
+                    .withLocale(com.hipeteam.autoledger.i18n.AppText.locale()).withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(it))
+            } ?: tr(R.string.health_none)))
+            Text(tr(R.string.trust_capture_verified_help),style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onReview,enabled = row.review > 0) { Text(tr(R.string.ui_thong_bao_can_kiem_tra)) }
             OutlinedButton(onClick = { vm.reprocess(com.hipeteam.autoledger.data.repository.ReprocessFilter(status = "UNSUPPORTED")) },
                 enabled = !busy && row.review > 0) { Text(tr(R.string.capture_retry_unknown)) }

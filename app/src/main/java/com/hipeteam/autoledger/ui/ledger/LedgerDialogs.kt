@@ -38,9 +38,14 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
     var editNote by rememberSaveable(t.id) { mutableStateOf(false) }
     var showRaw by remember { mutableStateOf(false) }
     val linked = detail.relation != null
+    val recurringLinked = detail.recurringPayment != null
     LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) vm.closeDetail() },title = { Text(tr(R.string.ui_giao_dich, t.id)) },text = {
         Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${t.source} • ${money(t.amount)}",style = MaterialTheme.typography.titleMedium)
+            if(t.bookingState == "PROVISIONAL") {
+                Text(tr(R.string.trust_provisional_help),color = MaterialTheme.colorScheme.tertiary)
+                if(t.status == "ACTIVE") OutlinedButton(onClick = { vm.confirmProvisional(t.id) },enabled = !busy) { Text(tr(R.string.trust_confirm_payment)) }
+            }
             if(t.entryOrigin == "MANUAL") Text(tr(if(t.identity.startsWith("standalone:")) R.string.manual_origin else R.string.ui_do_ban_xac_nhan_tu_thong_bao),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
             if(!t.accountIdentifier.isNullOrBlank()) Text(t.accountIdentifier,style = MaterialTheme.typography.bodySmall)
             Text("${java.time.Instant.ofEpochMilli(t.transactionTime)} • ${when(t.timestampOrigin) { "SOURCE" -> tr(R.string.ui_thoi_gian_nguon); "USER_ENTERED" -> tr(R.string.ui_thoi_gian_do_ban_chon); else -> tr(R.string.ui_thoi_gian_nhan_thong_bao) }}",style = MaterialTheme.typography.bodySmall)
@@ -48,14 +53,15 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
                 Text(tr(R.string.ui_a_lien_ket_huy_lien_ket_truoc))
                 OutlinedButton(onClick = { vm.unlink(t.id) },enabled = !busy) { Text(tr(R.string.ui_huy_lien_ket)) }
             } else {
-                if(t.entryOrigin == "MANUAL") TextButton(onClick = { editAmount = !editAmount },enabled = !busy) { Text(tr(R.string.edit_transaction_amount)) }
+                if(recurringLinked) Text(tr(R.string.trust_linked_payment_locked))
+                if(t.entryOrigin == "MANUAL" && !recurringLinked) TextButton(onClick = { editAmount = !editAmount },enabled = !busy) { Text(tr(R.string.edit_transaction_amount)) }
                 if(t.entryOrigin == "MANUAL" && editAmount) OutlinedTextField(manualAmount,{ manualAmount = it.take(40) },
                     label = { Text(tr(R.string.ui_so_tien_nhap_tay_vnd)) },singleLine = true,modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     isError = parsedAmount == null,supportingText = { Text(parsedAmount?.let { tr(R.string.ui_se_ghi_nhan, money(it)) } ?: tr(R.string.ui_nhap_so_nguyen_duong_hop_le)) })
                 val types = if(t.entryOrigin == "MANUAL") listOf("EXPENSE","INCOME","REFUND","TRANSFER") else
                     listOf(if(t.direction == "CREDIT") "INCOME" else "EXPENSE", "TRANSFER", "UNKNOWN") + if(t.direction == "CREDIT") listOf("REFUND") else emptyList()
-                QuickTypePicker(type,types) {
+                if(!recurringLinked) QuickTypePicker(type,types) {
                     type = it
                     if(t.entryOrigin == "MANUAL") direction = when(it) { "EXPENSE" -> "DEBIT"; "INCOME","REFUND" -> "CREDIT"; else -> direction }
                 }
@@ -75,8 +81,8 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
                 if(!editNote && description.isNotBlank()) Text(description)
                 TextButton(onClick = { editNote = !editNote },enabled = !busy) { Text(tr(R.string.option_edit_note)) }
                 if(editNote) OutlinedTextField(description,{ description = it.take(2000) },label = { Text(tr(R.string.ui_mo_ta)) },modifier = Modifier.fillMaxWidth(),minLines = 2)
-                LabeledCheckbox(tr(R.string.ui_bo_qua_trong_bao_cao),ignored,enabled = !busy) { ignored = it }
-                if(t.entryOrigin != "MANUAL") TextButton(onClick = { vm.resetOverrides(t.id) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_du_lieu_parser)) }
+                LabeledCheckbox(tr(R.string.ui_bo_qua_trong_bao_cao),ignored,enabled = !busy && !recurringLinked) { ignored = it }
+                if(t.entryOrigin != "MANUAL" && !recurringLinked) TextButton(onClick = { vm.resetOverrides(t.id) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_du_lieu_parser)) }
             }
             TextButton(onClick = { showRaw = !showRaw; if(showRaw) vm.loadEvidence(t.id) },enabled = !busy) { Text(if(showRaw) tr(R.string.ui_an_thong_bao_goc) else tr(R.string.ui_xem_thong_bao_goc)) }
             if(showRaw) {

@@ -7,6 +7,7 @@ import com.hipeteam.autoledger.export.CsvExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import kotlinx.coroutines.flow.map
 import java.io.OutputStream
 import java.io.File
 import java.time.*
@@ -16,13 +17,27 @@ data class HistoryFilter(val source: String = "", val type: String = "", val cat
     val status: String = "", val search: String = "", val start: Long = Long.MIN_VALUE,
     val end: Long = Long.MAX_VALUE, val page: Int = 0, val account: String = "")
 
-data class TransactionDetail(val transaction: TransactionEntity, val raw: List<RawNotificationEntity>, val relation: TransferLink?)
+data class TransactionDetail(val transaction: TransactionEntity, val raw: List<RawNotificationEntity>, val relation: TransferLink?, val recurringPayment: RecurringPayment? = null)
 
 class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDirectory: File = File(requireNotNull(System.getProperty("java.io.tmpdir")))) {
     private val dao = db.ledgerDao()
     val categories = dao.observeCategories()
     val rules = dao.observeRules()
     val accounts = dao.observeAccounts()
+    val provisionalCount = dao.provisionalCount()
+    val uncategorizedCount = dao.uncategorizedCount()
+    fun checkpoint(key: String) = dao.checkpoint(key)
+    fun accountBalance(value: AccountCheckpoint,end: Long) = dao.accountMovement(value.id,value.asOf,end)
+        .map { Math.addExact(value.balance,it) }
+    suspend fun saveCheckpoint(key: String,balance: Long,asOf: Long) = db.withTransaction {
+        require(key.length in 2..240 && key.contains('|') && asOf in 0..System.currentTimeMillis())
+        dao.saveCheckpoint(AccountCheckpoint(key,balance,asOf))
+    }
+    suspend fun confirmProvisional(id: Long) = db.withTransaction {
+        val old = requireNotNull(dao.transaction(id))
+        require(old.status == "ACTIVE" && dao.membership(id) == null)
+        if(old.bookingState == "PROVISIONAL") dao.updateTransaction(old.copy(bookingState = "CONFIRMED",updatedAt = System.currentTimeMillis()))
+    }
     fun accountGroups(separateCards: Boolean) = dao.observeAccountGroups(separateCards)
     suspend fun appAccountKey(key: String): String {
         val source = key.substringBefore('|')
@@ -65,7 +80,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
     fun totals(start: Long, end: Long) = dao.monthTotals(start,end)
     fun categoryTotals(start: Long, end: Long) = dao.monthCategories(start,end)
     suspend fun detail(id: Long,includeEvidence: Boolean = true): TransactionDetail = db.withTransaction {
-        TransactionDetail(requireNotNull(dao.transaction(id)), if(includeEvidence) dao.evidenceRecords(id) else emptyList(), dao.membership(id))
+        TransactionDetail(requireNotNull(dao.transaction(id)), if(includeEvidence) dao.evidenceRecords(id) else emptyList(), dao.membership(id),dao.paymentOccurrence(id))
     }
     suspend fun edit(id: Long, type: String, category: String?, description: String, ignored: Boolean, manualAmount: Long? = null, ownershipConfirmed: Boolean = false, manualDirection: String? = null,rememberCategory: Boolean = false) = db.withTransaction {
         val old = requireNotNull(dao.transaction(id))
@@ -76,6 +91,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
         require(type != "EXPENSE" || direction == "DEBIT")
         require(type != "TRANSFER" || old.effectiveType() == "TRANSFER" || ownershipConfirmed)
         require(dao.membership(id) == null) { "Unlink this transaction before editing" }
+        require(dao.paymentOccurrence(id) == null || (!ignored && type == old.effectiveType() && direction == old.direction && (manualAmount == null || manualAmount == old.amount))) { "Recurring payment accounting fields are locked" }
         // An archived selection may be retained while editing notes/type; it cannot be newly assigned.
         val selectedCategory = category?.takeIf { it.isNotEmpty() }?.let { dao.category(it) }
         require(category.isNullOrEmpty() || selectedCategory != null &&
@@ -99,6 +115,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
         val old = requireNotNull(dao.transaction(id))
         require(dao.membership(id) == null)
         require(old.entryOrigin != "MANUAL")
+        require(dao.paymentOccurrence(id) == null || old.parsedType == old.effectiveType()) { "Recurring payment type is locked" }
         dao.updateTransaction(old.copy(typeOverride = null, categoryOverride = null, descriptionOverride = null,
             status = "ACTIVE", updatedAt = Instant.now().toEpochMilli()))
     }
@@ -153,7 +170,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
         db.withTransaction { snapshot.bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.write("\uFEFF")
             writer.write(CsvExport.row(listOf("id","source","type","status","direction","amount_vnd","currency",
-                "occurred_at_utc","reporting_timezone","category","description")))
+                "occurred_at_utc","reporting_timezone","category","description","booking_state")))
             val through = dao.maxTransactionId() ?: 0L
             var after = 0L
             while (true) {
@@ -163,7 +180,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
                     val type = t.type
                     writer.write(CsvExport.row(listOf(t.id.toString(),t.source,type,t.status,t.direction,t.amount.toString(),
                         t.currency,Instant.ofEpochMilli(t.transactionTime).toString(),zone.id,
-                        t.category.orEmpty(),t.description.orEmpty())))
+                        t.category.orEmpty(),t.description.orEmpty(),t.bookingState)))
                 }
                 after = rows.last().id
                 yield()

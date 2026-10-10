@@ -10,7 +10,7 @@ data class AccountingTotals(val income: Long, val expenses: Long, val refunds: L
         }
         fun from(transactions: List<TransactionSummary>): AccountingTotals {
             var income = 0L; var expenses = 0L; var refunds = 0L
-            transactions.filter { it.status == "ACTIVE" }.forEach {
+            transactions.filter { it.status == "ACTIVE" && it.bookingState == "CONFIRMED" }.forEach {
                 when (it.effectiveType()) {
                     "INCOME" -> income = Math.addExact(income, it.amount)
                     "EXPENSE" -> expenses = Math.addExact(expenses, it.amount)

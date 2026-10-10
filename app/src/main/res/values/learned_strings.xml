@@ -2,7 +2,7 @@
     <string name="manual_add">Thêm thu chi</string>
     <string name="manual_save">Lưu giao dịch</string>
     <string name="manual_note">Ghi chú (không bắt buộc)</string>
-    <string name="manual_change_time">Nguồn tiền / ngày giờ</string>
+    <string name="manual_change_time">Ghi chú và thời gian giao dịch</string>
     <string name="manual_time_error">Ngày hoặc giờ không hợp lệ trong múi giờ báo cáo.</string>
     <string name="manual_source">Nhập tay</string>
     <string name="manual_origin">Giao dịch do bạn nhập</string>

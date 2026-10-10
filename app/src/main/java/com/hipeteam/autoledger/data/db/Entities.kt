@@ -60,11 +60,13 @@ data class TransactionEntity(
     @ColumnInfo(defaultValue = "'PARSER'") val entryOrigin: String = "PARSER",
     val manualEventIdentity: String? = null,
     val sourcePackage: String? = null,
+    @ColumnInfo(defaultValue = "'CONFIRMED'") val bookingState: String = "CONFIRMED",
 ) {
     fun effectiveType() = typeOverride ?: parsedType
     fun summary() = com.hipeteam.autoledger.transaction.model.TransactionSummary(
         id, source, accountType, accountIdentifier, transactionTime, direction, amount, currency,
         descriptionOverride ?: description, transactionId, categoryOverride ?: category, effectiveType(), status,
+        bookingState = bookingState,
     )
     companion object {
         fun from(t: Transaction, identity: String) = TransactionEntity(identity = identity, source = t.source.name,

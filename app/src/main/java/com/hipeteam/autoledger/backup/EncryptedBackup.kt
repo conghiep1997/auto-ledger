@@ -34,7 +34,8 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
         private const val MAX_FIELD_CHARS = 262144
         private val LEGACY_TABLES = listOf("categories","category_rules","transactions","raw_notifications","transaction_raw_links","transfer_links")
     }
-    private val TABLES = LEGACY_TABLES + listOf("budgets","recurring_entries")
+    private val PLANNING_TABLES = LEGACY_TABLES + listOf("budgets","recurring_entries")
+    private val TABLES = PLANNING_TABLES + listOf("account_checkpoints","recurring_payments")
     private fun key(password: CharArray,salt: ByteArray): SecretKeySpec {
         require(password.size in 12..256) { "BACKUP_PASSWORD" }
         val spec = PBEKeySpec(password,salt,ITERATIONS,256)
@@ -73,14 +74,14 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 limited.write(header)
                 JsonWriter(OutputStreamWriter(LimitedOutput(GZIPOutputStream(CipherOutputStream(limited,cipher(Cipher.ENCRYPT_MODE,secret,header))),MAX_CONTENT),Charsets.UTF_8)).use { writer ->
                     db.withTransaction {
-                        writer.beginObject().name("version").value(3L).name("schema").value(6L)
+                        writer.beginObject().name("version").value(4L).name("schema").value(7L)
                         writer.name("extendedSources").value(com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(settings.extendedSources.first()))
                         writer.name("tables").beginObject()
                         val connection = db.openHelper.writableDatabase
                         var totalRows = 0L
                         for(table in TABLES) {
                             writer.name(table).beginArray()
-                            connection.query("SELECT * FROM $table ORDER BY " + if(table == "transaction_raw_links") "rawId" else if(table == "transfer_links") "transactionId" else if(table == "budgets") "categoryId" else "id").use { cursor ->
+                            connection.query("SELECT * FROM $table ORDER BY " + if(table == "transaction_raw_links") "rawId" else if(table == "transfer_links") "transactionId" else if(table == "budgets") "categoryId" else if(table == "recurring_payments") "recurringId,dueDate" else "id").use { cursor ->
                                 var rows = 0
                                 while(cursor.moveToNext()) {
                                     require(++totalRows <= maxRows) { "BACKUP_TOO_LARGE" }
@@ -147,7 +148,7 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                     connection.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) { "BACKUP_RELATIONS" } }
                     connection.query("""SELECT COUNT(*) FROM transactions WHERE amount<=0 OR currency!='VND'
                         OR id<=0 OR source NOT IN ('TPBANK','VIB','MOMO','GENERIC','UNKNOWN')
-                        OR direction NOT IN ('CREDIT','DEBIT') OR status NOT IN ('ACTIVE','IGNORED')
+                        OR direction NOT IN ('CREDIT','DEBIT') OR status NOT IN ('ACTIVE','IGNORED') OR bookingState NOT IN ('CONFIRMED','PROVISIONAL')
                         OR COALESCE(typeOverride,parsedType) NOT IN ('INCOME','EXPENSE','REFUND','TRANSFER','UNKNOWN')
                         OR (COALESCE(typeOverride,parsedType) IN ('INCOME','REFUND') AND direction!='CREDIT')
                         OR (COALESCE(typeOverride,parsedType)='EXPENSE' AND direction!='DEBIT')""").use {
@@ -219,8 +220,8 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 reader.beginObject()
                 require(reader.nextName()=="version") { "BACKUP_FORMAT" }
                 val version = reader.nextLong()
-                require(version in 1L..3L) { "BACKUP_FORMAT" }
-                require(reader.nextName()=="schema" && reader.nextLong()==when(version) { 1L -> 4L; 2L -> 5L; else -> 6L }) { "BACKUP_FORMAT" }
+                require(version in 1L..4L) { "BACKUP_FORMAT" }
+                require(reader.nextName()=="schema" && reader.nextLong()==when(version) { 1L -> 4L; 2L -> 5L; 3L -> 6L; else -> 7L }) { "BACKUP_FORMAT" }
                 var restoredExtended: String? = null
                 if(version >= 2L) {
                     require(reader.nextName()=="extendedSources") { "BACKUP_FORMAT" }
@@ -231,7 +232,7 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 require(reader.nextName()=="tables") { "BACKUP_FORMAT" }
                 reader.beginObject()
                 var count = 0L
-                for(table in if(version == 1L) LEGACY_TABLES else TABLES) {
+                for(table in when(version) { 1L -> LEGACY_TABLES; 2L,3L -> PLANNING_TABLES; else -> TABLES }) {
                     require(reader.nextName()==table) { "BACKUP_FORMAT" }
                     reader.beginArray()
                     val fields = definitions.getValue(table)
@@ -257,6 +258,19 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                             if(version < 3L && table == "transactions") {
                                 require("sourcePackage" !in values) { "BACKUP_FORMAT" }
                                 values["sourcePackage"] = null
+                            }
+                            if(version < 4L && table == "transactions") {
+                                require("bookingState" !in values) { "BACKUP_FORMAT" }
+                                values["bookingState"] = "CONFIRMED"
+                            }
+                            if(table == "transactions") require(values["bookingState"] in listOf("CONFIRMED","PROVISIONAL")) { "BACKUP_VALUES" }
+                            if(table == "account_checkpoints") {
+                                val id = values["id"] as String
+                                require(id.length in 2..240 && id.contains('|') && (values["asOf"] as Long) in 0..253402300799999L) { "BACKUP_VALUES" }
+                            }
+                            if(table == "recurring_payments") {
+                                java.util.UUID.fromString(values["recurringId"] as String)
+                                require(java.time.LocalDate.parse(values["dueDate"] as String).year in 1970..9998 && (values["transactionId"] as Long)>0)
                             }
                             require(values.keys==names.toSet()) { "BACKUP_FORMAT" }
                             for((name,type,required) in fields) {
@@ -284,6 +298,7 @@ class EncryptedBackup(private val db: AutoLedgerDatabase,private val notificatio
                 reader.endObject(); reader.endObject()
                 require(reader.peek()==JsonToken.END_DOCUMENT) { "BACKUP_FORMAT" }
                 if(connection != null) com.hipeteam.autoledger.data.db.AutoLedgerDatabase.recoverSourcePackages(connection)
+                if(connection != null && version < 4L) com.hipeteam.autoledger.data.db.AutoLedgerDatabase.recoverOrderBookingStates(connection)
                 if(connection != null && restoredExtended != null) settings.restoreExtendedSources(restoredExtended)
                 // Consume the authenticated stream fully even if the gzip decoder read ahead.
                 val tail = ByteArray(4096)

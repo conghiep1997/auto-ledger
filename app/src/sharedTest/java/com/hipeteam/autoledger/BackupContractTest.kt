@@ -48,8 +48,9 @@ abstract class BackupContractTest {
         }
         val json = org.json.JSONObject(java.util.zip.GZIPInputStream(ByteArrayInputStream(decrypt.doFinal(bytes.copyOfRange(40,bytes.size)))).bufferedReader().use { it.readText() })
         json.put("version",2).put("schema",5)
+        json.getJSONObject("tables").apply { remove("account_checkpoints"); remove("recurring_payments") }
         json.getJSONObject("tables").getJSONArray("transactions").getJSONObject(0).apply {
-            remove("sourcePackage"); put("accountIdentifier",org.json.JSONObject.NULL)
+            remove("sourcePackage"); remove("bookingState"); put("accountIdentifier",org.json.JSONObject.NULL)
         }
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
         nonce.copyInto(header,28)
@@ -68,6 +69,25 @@ abstract class BackupContractTest {
         assertEquals("APP|test.bank",LedgerRepository(db).accountGroups(false).first().single().key)
     }
     private lateinit var db: AutoLedgerDatabase
+    @Test fun financialTrustMetadataSurvivesEncryptedRoundTrip() = runBlocking {
+        val ledger = LedgerRepository(db)
+        val due = java.time.LocalDate.of(2024,1,15)
+        val plan = com.hipeteam.autoledger.data.db.RecurringEntryEntity(java.util.UUID.randomUUID().toString(),"Rent","EXPENSE",50000,"","",due.toString(),"MONTH",15,1)
+        ledger.planning.saveRecurring(plan)
+        val id = ledger.planning.post(plan.id,plan.nextDate,java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+        ledger.saveCheckpoint("UNKNOWN|Cash",123000,0)
+        val old = requireNotNull(db.ledgerDao().transaction(id))
+        db.ledgerDao().updateTransaction(old.copy(bookingState = "PROVISIONAL"))
+        val bytes = archive()
+        notifications.clearAll()
+        assertNull(ledger.checkpoint("UNKNOWN|Cash").first())
+        backup.restore(ByteArrayInputStream(bytes),password())
+        assertEquals(123000L,ledger.checkpoint("UNKNOWN|Cash").first()?.balance)
+        assertEquals(id,db.ledgerDao().recurringPayment(plan.id,plan.nextDate)?.transactionId)
+        assertEquals("PROVISIONAL",db.ledgerDao().transaction(id)?.bookingState)
+        assertEquals(id,ledger.planning.post(plan.id,plan.nextDate,java.time.ZoneId.of("Asia/Ho_Chi_Minh")))
+        assertEquals(1,ledger.history(com.hipeteam.autoledger.data.repository.HistoryFilter()).first().size)
+    }
     private lateinit var notifications: NotificationRepository
     private lateinit var settings: SettingsRepository
     private lateinit var backup: EncryptedBackup

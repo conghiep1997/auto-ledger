@@ -14,6 +14,6 @@
     <string name="ux_hide_help">Hide setup help</string>
     <string name="ux_advanced_source_help">Use these options for manual setup, template learning or reprocessing notifications.</string>
     <string name="ux_delete_budget_help">Remove this budget limit? Recorded transactions will be kept.</string>
-    <string name="ux_delete_recurring_help">Remove this recurring entry? Recorded transactions will be kept.</string>
+    <string name="ux_delete_recurring_help">Remove this recurring entry and its payment links? Recorded transactions will be kept and can be edited.</string>
     <string name="ux_navigation_history">History</string>
 </resources>

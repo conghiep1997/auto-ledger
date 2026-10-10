@@ -22,6 +22,7 @@ class DatabaseMigrationTest {
     @Test fun versionThreeMigratesManualEventIdentityWithoutKeepingRawIdentifiers() = verifyMigration(3)
     @Test fun versionFourAddsPlanningWithoutLosingHistory() = verifyMigration(4)
     @Test fun versionFiveRecoversAppIdentityFromEvidence() = verifyMigration(5)
+    @Test fun versionSixAddsFinancialTrustWithoutLosingHistory() = verifyMigration(6)
     private fun verifyMigration(oldVersion: Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "migration-test-$oldVersion.db"
@@ -61,6 +62,19 @@ class DatabaseMigrationTest {
             val rawValues = rawNames.mapIndexed { index,column -> rawExplicit[column] ?: if(rawFields.getJSONObject(index).optBoolean("notNull",false)) 1L else null }
             old.execSQL("INSERT INTO raw_notifications (${rawNames.joinToString(",")}) VALUES (${rawNames.joinToString(",") { "?" }})",rawValues.toTypedArray())
             old.execSQL("INSERT INTO transaction_raw_links (rawId,transactionId) VALUES (1,1)")
+            if(oldVersion == 6) {
+                val orderValues = names.mapIndexed { index,column -> when(column) {
+                    "id" -> 2L; "identity" -> "old-order"; "entryOrigin" -> "PARSER"; "status" -> "ACTIVE"
+                    else -> values[index]
+                } }
+                old.execSQL("INSERT INTO transactions (${names.joinToString(",")}) VALUES (${names.joinToString(",") { "?" }})",orderValues.toTypedArray())
+                val evidence = rawNames.mapIndexed { index,column -> when(column) {
+                    "id" -> 2L; "deliveryIdentity" -> "old-order-evidence"; "reason" -> "ORDER_AUTO_RECORDED"
+                    else -> rawValues[index]
+                } }
+                old.execSQL("INSERT INTO raw_notifications (${rawNames.joinToString(",")}) VALUES (${rawNames.joinToString(",") { "?" }})",evidence.toTypedArray())
+                old.execSQL("INSERT INTO transaction_raw_links (rawId,transactionId) VALUES (2,2)")
+            }
             if(oldVersion >= 2) {
                 DefaultCategories.values.forEach { old.execSQL("INSERT INTO categories (id,name,isDefault,enabled) VALUES (?,?,1,1)",arrayOf(it.id,it.name)) }
                 old.execSQL("INSERT INTO category_rules (id,categoryId,pattern,operator,source,priority,enabled) VALUES (1,'FOOD','coffee','CONTAINS',NULL,1,1)")
@@ -68,13 +82,17 @@ class DatabaseMigrationTest {
             old.version = oldVersion
         } finally { old.close() }
         val migrated = Room.databaseBuilder(context,AutoLedgerDatabase::class.java,name)
-            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5,AutoLedgerDatabase.MIGRATION_5_6).build()
+            .addMigrations(AutoLedgerDatabase.MIGRATION_1_2,AutoLedgerDatabase.MIGRATION_2_3,AutoLedgerDatabase.MIGRATION_3_4,AutoLedgerDatabase.MIGRATION_4_5,AutoLedgerDatabase.MIGRATION_5_6,AutoLedgerDatabase.MIGRATION_6_7).build()
         try {
             val t = requireNotNull(migrated.ledgerDao().transaction(1))
             assertEquals(123L,t.amount); assertEquals("REFUND",t.typeOverride)
             assertEquals("test.bank",t.sourcePackage)
             assertEquals("FOOD",t.categoryOverride); assertEquals("edited",t.descriptionOverride)
             assertEquals("IGNORED",t.status); assertEquals("TRANSFER",t.parsedCategory)
+            assertEquals("CONFIRMED",t.bookingState)
+            if(oldVersion == 6) assertEquals("PROVISIONAL",migrated.ledgerDao().transaction(2)?.bookingState)
+            migrated.ledgerDao().saveCheckpoint(AccountCheckpoint("APP|test.bank",1000,0))
+            assertEquals(1000L,migrated.ledgerDao().checkpoint("APP|test.bank").first()?.balance)
             assertEquals(if(oldVersion >= 3) "MANUAL" else "PARSER",t.entryOrigin)
             assertEquals(if(oldVersion >= 3) "CONFIRMED" else "OPEN",migrated.ledgerDao().raw(1)?.reviewState)
             if(oldVersion == 3) {

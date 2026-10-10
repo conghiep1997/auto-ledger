@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trust_linked_payment_locked">This transaction settled a scheduled payment. Amount, type and status are locked; notes and category can still be edited.</string>
+    <string name="trust_reconcile">Reconcile balance</string>
+    <string name="trust_balance_scope">This is a balance estimate for the selected group, based on confirmed recorded movements. Select separate accounts/cards for individual balances.</string>
+    <string name="trust_opening_help">Enter the balance at the start of the selected day. Earlier transactions are excluded.</string>
+    <string name="trust_checked_on">Last balance checkpoint: %1$s</string>
+    <string name="trust_expected">Recorded balance estimate: %1$s</string>
+    <string name="trust_balance_cutoff">Compare the actual balance as of %1$s. Reopen this dialog to refresh.</string>
+    <string name="trust_opening_balance">Opening balance (VND)</string>
+    <string name="trust_actual_balance">Actual balance (VND)</string>
+    <string name="trust_difference">Difference to check: %1$s</string>
+    <string name="trust_reconcile_no_entry">Saving records a balance checkpoint. It does not create income or expense. Check missing transactions before accepting a difference.</string>
+    <string name="trust_settle_recurring">Confirm scheduled payment</string>
+    <string name="trust_payment_match_help">Choose an existing payment with the same amount and type within 3 days of the due date. Check the account and description before linking.</string>
+    <string name="trust_new_payment">Record a new payment (not already in the ledger)</string>
+    <string name="trust_provisional">Provisional · excluded from reports</string>
+    <string name="trust_provisional_help">Recorded from an order notification. Payment is not yet verified, so it is excluded from reports and budgets.</string>
+    <string name="trust_confirm_payment">I have paid · include in reports</string>
+    <string name="trust_at_glance">At a glance</string>
+    <plurals name="trust_provisional_count">
+        <item quantity="one">%1$d provisional transaction is excluded from totals</item>
+        <item quantity="other">%1$d provisional transactions are excluded from totals</item>
+    </plurals>
+    <plurals name="trust_uncategorized_count">
+        <item quantity="one">Categorize %1$d transaction</item>
+        <item quantity="other">Categorize %1$d transactions</item>
+    </plurals>
+    <string name="trust_previous_comparison">Spending this period: %1$s · previous period: %2$s</string>
+    <string name="trust_budget_remaining">Monthly overall budget remaining: %1$s</string>
+    <plurals name="trust_due_soon">
+        <item quantity="one">%1$d scheduled item is overdue or due within 3 days</item>
+        <item quantity="other">%1$d scheduled items are overdue or due within 3 days</item>
+    </plurals>
+    <string name="trust_capture_scope">Totals cover recorded, confirmed transactions. Notification access does not guarantee every payment was captured.</string>
+    <string name="trust_reminders">Daily planning reminders</string>
+    <string name="trust_allow_reminders">Allow notifications to receive planning reminders</string>
+    <string name="trust_reminders_help">Optional reminder around 9 AM for payments due within 3 days and budgets at 80%% or more. Android may delay delivery. Amounts are omitted.</string>
+    <string name="trust_reminder_body">Review upcoming payments and your spending budgets.</string>
+    <string name="trust_last_success">Last confirmed transaction: %1$s</string>
+    <string name="trust_capture_verified_help">Receiving a notification and confirming a transaction are separate steps. Review unresolved items and reconcile balances regularly.</string>
+</resources>

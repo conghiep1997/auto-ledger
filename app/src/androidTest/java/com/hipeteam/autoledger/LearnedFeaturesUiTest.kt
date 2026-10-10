@@ -42,6 +42,7 @@ class LearnedFeaturesUiTest {
         compose.onNodeWithContentDescription(text(R.string.manual_add)).performClick()
         compose.onNodeWithText(text(R.string.manual_save)).assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.ui_so_tien_nhap_tay_vnd)).performTextInput("42000")
+        compose.onNodeWithText(text(R.string.manual_change_time)).performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.manual_note)).performScrollTo().performTextInput(note)
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithText(text(R.string.manual_account)).performScrollTo().performTextInput("Synthetic cash wallet")

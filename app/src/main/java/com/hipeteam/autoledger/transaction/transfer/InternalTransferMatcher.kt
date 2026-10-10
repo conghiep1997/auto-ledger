@@ -13,6 +13,7 @@ object InternalTransferMatcher {
     }
     fun candidate(a: TransactionSummary, b: TransactionSummary): RelationCandidate? {
         if (a.relationKind != null || b.relationKind != null || a.id == b.id || a.status != "ACTIVE" || b.status != "ACTIVE" ||
+            a.bookingState != "CONFIRMED" || b.bookingState != "CONFIRMED" ||
             a.effectiveType() == "TRANSFER" || b.effectiveType() == "TRANSFER" ||
             a.amount != b.amount || a.currency != b.currency ||
             !closeInTime(a.transactionTime,b.transactionTime)) return null

@@ -319,6 +319,8 @@ abstract class NotificationReviewContractTest {
         val raw = db.ledgerDao().rawByIdentity(TransactionFingerprint.raw(event))!!
         assertEquals("CONFIRMED",raw.reviewState)
         assertEquals("ORDER_AUTO_RECORDED",raw.reason)
+        assertEquals("PROVISIONAL",db.ledgerDao().linkedTransaction(raw.id)?.bookingState)
+        assertEquals(0L,AccountingTotals.fromTotals(db.ledgerDao().observeTotals().first()).expenses)
         assertEquals(1,configured.transactions.first().size)
         configured.reprocess()
         assertEquals(1,configured.transactions.first().size)

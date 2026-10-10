@@ -3,7 +3,7 @@
     <string name="order_source_financial">Bank / wallet</string>
     <string name="order_source_orders">Orders / rides</string>
     <string name="order_source_review_only">Orders / rides · Payment matching</string>
-    <string name="order_source_help">Clear payment/refund notifications are matched against bank or wallet transactions. After 15 seconds, the app records the payment automatically if no matching transaction or conflicting evidence exists. Estimated prices, order confirmations and completed rides still need review.</string>
+    <string name="order_source_help">Clear payment/refund notifications are matched against bank or wallet transactions. After 15 seconds, the app creates a provisional entry if no matching transaction or conflicting evidence exists. This entry stays out of reports and budgets until payment is confirmed. Estimated prices, order confirmations and completed rides still need review.</string>
     <string name="order_duplicate_help">The app matches a unique pair by exact amount, direction and time. Late bank evidence can replace a provisional entry within a five-minute transaction-time window. For notifications still awaiting review, check history before adding an entry to avoid counting it twice.</string>
     <string name="order_payment_check">I checked that payment/refund completed and this transaction is not already in the ledger.</string>
 </resources>

@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val Context.ledgerSettings by preferencesDataStore("source_settings")
 class SettingsRepository(private val context: Context) {
+    private val remindersKey = booleanPreferencesKey("planning_reminders")
+    val remindersEnabled = context.ledgerSettings.data.map { it[remindersKey] ?: false }.distinctUntilChanged()
+    suspend fun setRemindersEnabled(value: Boolean) { context.ledgerSettings.edit { it[remindersKey] = value } }
     internal val captureSources = context.ledgerSettings.data.map { prefs ->
         com.hipeteam.autoledger.notification.CaptureSources(
             TransactionSource.entries.filter { it != TransactionSource.UNKNOWN && it != TransactionSource.GENERIC }
