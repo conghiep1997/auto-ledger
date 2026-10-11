@@ -16,7 +16,8 @@ import java.time.format.FormatStyle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: String) {
+internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: String,hidden: Boolean = false,compact: Boolean = false,onToggleAmounts: (() -> Unit)? = null) {
+    var menu by remember { mutableStateOf(false) }
     var custom by rememberSaveable { mutableStateOf(false) }
     val periods = listOf(ReportPeriod.DAY to R.string.report_day,ReportPeriod.WEEK to R.string.report_week,
         ReportPeriod.MONTH to R.string.report_month,ReportPeriod.YEAR to R.string.report_year,
@@ -25,7 +26,7 @@ internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: S
         val period = ReportPeriod.valueOf(it)
         if(period == ReportPeriod.CUSTOM) custom = true else vm.choosePeriod(period)
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    if(!compact) BoxWithConstraints(Modifier.fillMaxWidth()) {
         if(maxWidth < 320.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 periods.forEach { (id,label) ->
@@ -44,8 +45,17 @@ internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: S
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { vm.shiftPeriod(-1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_previous) }) { LedgerIcon(LedgerSymbol.LEFT) }
-        Text(label,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if(compact) Box(Modifier.weight(1f),contentAlignment = Alignment.Center) {
+            TextButton(onClick = { menu = true }) { Text(label + " \u25be",style = MaterialTheme.typography.titleMedium) }
+            DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+                periods.forEach { (id,title) -> DropdownMenuItem(text = { Text(title) },onClick = { menu = false; selectPeriod(id) }) }
+            }
+        } else Text(label,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         IconButton(onClick = { vm.shiftPeriod(1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_next) }) { LedgerIcon(LedgerSymbol.RIGHT) }
+        if(onToggleAmounts != null) IconButton(onClick = onToggleAmounts,modifier = Modifier.semantics {
+            contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide)
+        }) { LedgerIcon(if(hidden) LedgerSymbol.EYE_OFF else LedgerSymbol.EYE) }
+
     }
 
     if(custom) {

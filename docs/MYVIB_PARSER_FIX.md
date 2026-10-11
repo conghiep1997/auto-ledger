@@ -1,5 +1,26 @@
 # MyVIB recognition — 1.0.6
 
+## Recovery and order intake update — 2026-10-11
+
+Default source suggestions and bulk selection now include banks/wallets only.
+Grab, Be, Shopee/ShopeeFood and XanhSM are available only through explicit search
+or the all-apps list. Existing selections and transactions are preserved.
+
+Recovery now retries previously unsupported VIB/extended-source notifications
+from older parsers when they match the complete dated debit sentence below.
+Linked transactions, manual revisions, dismissed evidence, card credits and
+unclear/invalid dates are preserved. Repeated recovery does not duplicate entries.
+This resolves retained old failures without requiring manual reprocessing;
+recognition of new MyVIB notifications still uses the existing strict parser.
+
+Order sources such as Grab now require a valid explicit VND amount before
+encrypted intake. Status-only notifications, authentication messages, balance-only
+messages and promotions are skipped. Prices, fees and refunds retain the full
+notification for review/matching; a price alone never proves payment. Previously
+captured order noise without any linked/manual transaction moves to dismissed
+history during recovery, retaining its evidence. Existing bank matching and
+provisional-booking rules remain in effect for eligible payment notifications.
+
 The supplied notification uses a space between the four masking bullets and
 the card suffix. VIB parser v1 required these to be adjacent and therefore
 returned UNKNOWN_VIB_FORMAT. VIB parser v2 accepts optional whitespace there

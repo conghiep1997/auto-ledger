@@ -2,7 +2,7 @@
 <resources>
     <string name="selection_restore_failed">Không khôi phục được tháng/bộ lọc đã lưu.</string>
     <string name="selection_save_failed">Không lưu được tháng/bộ lọc. Hãy thử lại.</string>
-    <string name="health_title">Tình trạng thu nhận</string>
+    <string name="health_title">Thu nhận</string>
     <string name="health_connected">Dịch vụ đang kết nối</string>
     <string name="health_disconnected">Dịch vụ chưa kết nối</string>
     <string name="health_sources">Nguồn đang bật: %1$d</string>

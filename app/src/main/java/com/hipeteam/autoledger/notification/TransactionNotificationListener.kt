@@ -24,7 +24,7 @@ import com.hipeteam.autoledger.diagnostics.DiagnosticEvent
 class TransactionNotificationListener : NotificationListenerService() {
     private val app get() = application as AutoLedgerApplication
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private data class Arrival(val input: NotificationInput,val epoch: Long)
+    private data class Arrival(val packageName: String,val epoch: Long,val extract: (TransactionSource) -> NotificationInput)
     private val sourceGate = CaptureSourceGate<Arrival>()
     private val accepted = CaptureDeliveryCache()
     private val retryActive = CaptureRescan()
@@ -145,7 +145,22 @@ class TransactionNotificationListener : NotificationListenerService() {
             return
         }
         val capturedEpoch = app.notifications.captureEpoch
-        val input = try { NotificationExtractor.extract(sbn, source ?: TransactionSource.UNKNOWN, Instant.now()) }
+        val receivedAt = Instant.now()
+        if(!sourceGate.submit(Arrival(sbn.packageName,capturedEpoch) { selected -> NotificationExtractor.extract(sbn,selected,receivedAt) },::captureArrival)) {
+            retryActive.request()
+            CaptureDiagnostics.record(DiagnosticEvent.INTAKE_FULL,reason = "STARTUP_BUFFER_FULL")
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
+        }
+    }
+
+    private fun captureArrival(arrival: Arrival,sources: CaptureSources) {
+        val source = sources.detect(arrival.packageName) ?: run {
+            CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,reason = "SOURCE_NOT_ENABLED")
+            return
+        }
+        val capturedEpoch = arrival.epoch
+        if(capturedEpoch != app.notifications.captureEpoch) return
+        val input = try { arrival.extract(source) }
         catch (_: Exception) {
             app.captureStatus.value = "Không đọc được thông báo từ nguồn đã chọn"
             return
@@ -159,20 +174,13 @@ class TransactionNotificationListener : NotificationListenerService() {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "AUTHENTICATION_MESSAGE")
             return
         }
-        if(!sourceGate.submit(Arrival(input,capturedEpoch),::captureArrival)) {
-            retryActive.request()
-            CaptureDiagnostics.record(DiagnosticEvent.INTAKE_FULL,reason = "STARTUP_BUFFER_FULL")
-            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
-        }
-    }
-
-    private fun captureArrival(arrival: Arrival,sources: CaptureSources) {
-        val source = sources.detect(arrival.input.packageName) ?: run {
-            CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,reason = "SOURCE_NOT_ENABLED")
+        if(sources.extended.any { it.enabled && it.packageName == input.packageName &&
+                it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS } &&
+            !OrderNotificationPolicy.isRelevant(input)) {
+            CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "ORDER_NO_MONEY_EVIDENCE")
             return
         }
-        val input = arrival.input.copy(source = source)
-        val capturedEpoch = arrival.epoch
+        if(!WalletNotificationPolicy.accepts(input,sources.extended)) return
         val identity = com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint.raw(input)
         if(capturedEpoch != app.notifications.captureEpoch || accepted.contains(identity,capturedEpoch)) return
         try {

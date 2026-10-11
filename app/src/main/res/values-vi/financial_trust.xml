@@ -17,16 +17,8 @@
     <string name="trust_provisional">Tạm tính · chưa cộng vào báo cáo</string>
     <string name="trust_provisional_help">Ghi nhận từ thông báo đơn hàng. Thanh toán chưa được xác minh nên chưa cộng vào báo cáo và ngân sách.</string>
     <string name="trust_confirm_payment">Tôi đã thanh toán · cộng vào báo cáo</string>
-    <string name="trust_at_glance">Cần chú ý</string>
-    <plurals name="trust_provisional_count"><item quantity="other">%1$d giao dịch tạm tính chưa cộng vào tổng</item></plurals>
-    <plurals name="trust_uncategorized_count"><item quantity="other">Phân loại %1$d giao dịch</item></plurals>
-    <string name="trust_previous_comparison">Chi kỳ này: %1$s · kỳ trước: %2$s</string>
-    <string name="trust_budget_remaining">Ngân sách tổng tháng còn: %1$s</string>
-    <plurals name="trust_due_soon"><item quantity="other">%1$d khoản định kỳ quá hạn hoặc đến hạn trong 3 ngày</item></plurals>
-    <string name="trust_capture_scope">Tổng chỉ tính giao dịch đã ghi nhận và xác nhận. Quyền thông báo không bảo đảm mọi thanh toán đều được ghi lại.</string>
     <string name="trust_reminders">Nhắc kế hoạch hằng ngày</string>
     <string name="trust_allow_reminders">Cấp quyền thông báo để nhận nhắc kế hoạch</string>
-    <string name="trust_reminders_help">Tùy chọn nhắc khoảng 9 giờ sáng khi có khoản đến hạn trong 3 ngày hoặc ngân sách đã dùng từ 80%%. Android có thể gửi trễ. Không hiện số tiền.</string>
     <string name="trust_reminder_body">Kiểm tra khoản sắp đến hạn và ngân sách chi tiêu.</string>
     <string name="trust_last_success">Giao dịch xác nhận gần nhất: %1$s</string>
     <string name="trust_capture_verified_help">Nhận thông báo và xác nhận giao dịch là hai bước riêng. Kiểm tra khoản chưa rõ và đối chiếu số dư thường xuyên.</string>

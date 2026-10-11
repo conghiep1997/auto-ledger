@@ -8,9 +8,20 @@ import java.util.Locale
 data class InstalledSourceApp(val packageName: String,val label: String)
 
 /** A conservative review-only suggestion, never a claim that an app is authentic. */
-internal fun suggestedSourcePurpose(app: InstalledSourceApp): SourcePurpose =
-    if (Regex("\\b(?:grab|grabfood|grabcar|xanh\\s*sm)\\b").containsMatchIn(sourceSearchText(app.label)))
-        SourcePurpose.ORDERS else SourcePurpose.FINANCIAL
+private val customerOrderPackages = setOf(
+    "com.grabtaxi.passenger", "xyz.be.customer", "com.shopee.vn", "com.deliverynow", "com.gsm.customer"
+)
+private val orderBrand = Regex("\\b(?:grab|grabfood|grabcar|shopee|shopee\\s*food|xanh\\s*sm|green\\s*sm)\\b")
+private val partnerBrand = Regex("\\b(?:driver|merchant|partner|seller|tai xe|doi tac|nguoi ban)\\b")
+
+internal fun suggestedSourcePurpose(app: InstalledSourceApp): SourcePurpose {
+    if (app.packageName in customerOrderPackages) return SourcePurpose.ORDERS
+    val text = sourceSearchText("${app.label} ${app.packageName}")
+    // Short names such as Be require a known customer package; wallets and partner apps
+    // must not be mistaken for customer spending sources by their shared brand.
+    if (suggestedSourceKind(app) != null || partnerBrand.containsMatchIn(text)) return SourcePurpose.FINANCIAL
+    return if (orderBrand.containsMatchIn(sourceSearchText(app.label))) SourcePurpose.ORDERS else SourcePurpose.FINANCIAL
+}
 
 internal fun sourceSearchText(value: String): String = java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").replace('đ','d').replace('Đ','D').lowercase(Locale.ROOT)

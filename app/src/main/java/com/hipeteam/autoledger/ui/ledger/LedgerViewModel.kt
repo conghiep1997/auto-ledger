@@ -44,7 +44,12 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
         settings.setSeparateCards(value)
         setFilter(filter.value.copy(account = "",page = 0))
     }
-    fun setAmountsHidden(value: Boolean) = task(success = null) { settings.setAmountsHidden(value) }
+    // Display privacy must remain available during a long-running ledger operation.
+    fun setAmountsHidden(value: Boolean) { viewModelScope.launch {
+        try { settings.setAmountsHidden(value) }
+        catch(e: CancellationException) { throw e }
+        catch(_: Exception) { mutableMessage.value = tr(R.string.selection_save_failed) }
+    } }
     private val mutableRange = MutableStateFlow(ReportRange(date = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))))
     val range = mutableRange.asStateFlow()
     fun choosePeriod(period: ReportPeriod) {

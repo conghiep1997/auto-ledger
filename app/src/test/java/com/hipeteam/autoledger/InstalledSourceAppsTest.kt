@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InstalledSourceAppsTest {
+    @Test fun customerOrderPackagesAreSuggestedRegardlessOfLocalizedLabel() {
+        for (pkg in listOf("com.grabtaxi.passenger", "xyz.be.customer", "com.shopee.vn", "com.deliverynow", "com.gsm.customer")) {
+            assertEquals(pkg, SourcePurpose.ORDERS, suggestedSourcePurpose(InstalledSourceApp(pkg, "Local name")))
+        }
+        for (label in listOf("Grab", "Shopee", "ShopeeFood", "Shopee Food", "XanhSM", "Green SM")) {
+            assertEquals(label, SourcePurpose.ORDERS, suggestedSourcePurpose(InstalledSourceApp("example.customer", label)))
+        }
+    }
+
+    @Test fun orderSuggestionsDoNotConfuseWalletsPartnersOrAmbiguousBeNames() {
+        for (label in listOf("ShopeePay", "Shopee Pay", "Grab Driver", "Shopee Seller", "Green SM Merchant", "be", "Be Happy")) {
+            assertEquals(label, SourcePurpose.FINANCIAL, suggestedSourcePurpose(InstalledSourceApp("example.unrelated", label)))
+        }
+        assertEquals(SourcePurpose.FINANCIAL, suggestedSourcePurpose(InstalledSourceApp("com.grabtaxi.driver", "Grab Driver")))
+    }
+
     @Test fun discoverySuggestsFinancialAppsAndSearchIgnoresAccentsAndCase() {
         val bank = InstalledSourceApp("example.financial","Ngân hàng thử nghiệm")
         val wallet = InstalledSourceApp("example.wallet","Ví điện tử")

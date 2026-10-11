@@ -36,7 +36,45 @@ abstract class SourceDiscoveryUiContract {
         compose.onNodeWithTag("manage-money-sources").performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.source_add_apps)).assertIsDisplayed()
     }
-    @Test fun rideAppSuggestionIsAddedInReviewOnlyMode() {
+    @Test fun grantedNotificationAccessHidesSetupHelp() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val vm = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,androidx.lifecycle.SavedStateHandle())
+        compose.runOnUiThread { compose.activity.setContent {
+            com.hipeteam.autoledger.ui.transactions.IngestionScreen(vm,androidx.compose.ui.Modifier,{ true },{})
+        } }
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_setup_help)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_allow_access)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.source_add_apps)).assertIsDisplayed()
+    }
+    @Test fun connectedSettingsRequireAnEnabledSourceBeforeClaimingCapture() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val source = ExtendedSource("test.capturestatus","Test source",enabled = false)
+        runBlocking {
+            app.settings.restoreSources(emptyMap())
+            app.settings.restoreExtendedSources(ExtendedSourceCodec.encode(listOf(source)))
+        }
+        val capture = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,
+            androidx.lifecycle.SavedStateHandle(),captureConnected = kotlinx.coroutines.flow.MutableStateFlow(true))
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+        compose.runOnUiThread { compose.activity.setContent {
+            com.hipeteam.autoledger.ui.ledger.SettingsScreen(vm,capture,{ true },{},com.hipeteam.autoledger.ui.ledger.SettingsPage.MAIN,{}, {}, {},onExport = {})
+        } }
+        compose.waitUntil(10000) {
+            pumpMain()
+            capture.extendedSources.value == listOf(source) && capture.sources.value.values.all { it.isBlank() }
+        }
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText(compose.activity.getString(R.string.capture_no_sources)))
+        compose.onNodeWithText(compose.activity.getString(R.string.capture_no_sources)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.source_capture_on)).assertDoesNotExist()
+        runBlocking { app.settings.restoreExtendedSources(ExtendedSourceCodec.encode(listOf(source.copy(enabled = true)))) }
+        compose.waitUntil(10000) {
+            pumpMain()
+            capture.extendedSources.value == listOf(source.copy(enabled = true))
+        }
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText(compose.activity.getString(R.string.source_capture_on)))
+        compose.onNodeWithText(compose.activity.getString(R.string.source_capture_on)).assertIsDisplayed()
+    }
+    @Test fun rideAppsRequireExplicitSearchAndRemainReviewOnlyWhenAdded() {
         val app = compose.activity.application as AutoLedgerApplication
         val vm = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,androidx.lifecycle.SavedStateHandle())
         val visible = mutableStateOf(true)
@@ -44,13 +82,34 @@ abstract class SourceDiscoveryUiContract {
         compose.runOnUiThread { compose.activity.setContent {
             if(visible.value) com.hipeteam.autoledger.ui.transactions.SourceAppPicker(vm,listOf(ride),false,false,{}) { visible.value = false }
         } }
+        compose.onNodeWithText(ride.label).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.source_select_suggested)).assertDoesNotExist()
+        compose.onNodeWithTag("source-app-search").performTextInput("Grab")
         compose.onNodeWithText(compose.activity.getString(R.string.order_source_review_only)).assertIsDisplayed()
-        compose.onNodeWithText(ride.label).performClick()
+        compose.onNode(hasText(ride.label) and isToggleable()).performClick()
+        closeKeyboard()
         compose.onNodeWithText(compose.activity.getString(R.string.source_add_count,1)).performClick()
         compose.waitUntil(10000) { pumpMain(); !visible.value }
         Assert.assertEquals(SourcePurpose.ORDERS,vm.extendedSources.value.single { it.packageName == ride.packageName }.purpose)
         // @After restores persisted sources; avoid a redundant DataStore subscription
         // inside the Compose test main-thread runner after the picker has closed.
+    }
+    @Test fun selectSuggestedSourcesOnlyAddsBanksAndWallets() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val vm = com.hipeteam.autoledger.ui.transactions.IngestionViewModel(app.notifications,app.settings,app.captureStatus,androidx.lifecycle.SavedStateHandle())
+        val visible = mutableStateOf(true)
+        val bank = InstalledSourceApp("test.bank${System.nanoTime()}","Ngân hàng thử nghiệm")
+        val orders = listOf(InstalledSourceApp("com.grabtaxi.passenger","Grab"),InstalledSourceApp("xyz.be.customer","Be"),
+            InstalledSourceApp("com.shopee.vn","Shopee"),InstalledSourceApp("com.deliverynow","ShopeeFood"),InstalledSourceApp("com.gsm.customer","XanhSM"))
+        compose.runOnUiThread { compose.activity.setContent {
+            if(visible.value) com.hipeteam.autoledger.ui.transactions.SourceAppPicker(vm,listOf(bank) + orders,false,false,{}) { visible.value = false }
+        } }
+        for(order in orders) compose.onNodeWithText(order.label).assertDoesNotExist()
+        compose.onNodeWithText(bank.label).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.source_select_suggested)).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.source_add_count,1)).performClick()
+        compose.waitUntil(10000) { pumpMain(); !visible.value }
+        Assert.assertTrue(vm.extendedSources.value.any { it.packageName == bank.packageName && it.enabled })
     }
     @Test fun searchAndSecondAddPreserveFirstSource() {
         val app = compose.activity.application as AutoLedgerApplication

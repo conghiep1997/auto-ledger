@@ -10,6 +10,24 @@ import org.junit.Test
 class CaptureSourceGateTest {
     private val selected = CaptureSources(mapOf(TransactionSource.VIB to "test.vib"),emptyList())
 
+    @Test fun startupDefersContentExtractionUntilPackageSelectionIsKnown() {
+        val gate = CaptureSourceGate<Pair<String,() -> String>>()
+        val extracted = mutableListOf<String>()
+        val delivered = mutableListOf<String>()
+        fun arrival(pkg: String) = pkg to { extracted.add(pkg); "content:$pkg" }
+        val deliver: (Pair<String,() -> String>,CaptureSources) -> Unit = { value,sources ->
+            if(sources.detect(value.first) != null) delivered.add(value.second())
+        }
+        gate.submit(arrival("test.vib"),deliver)
+        gate.submit(arrival("messaging.app"),deliver)
+        assertTrue(extracted.isEmpty())
+        gate.configure(selected,deliver)
+        assertEquals(listOf("test.vib"),extracted)
+        assertEquals(listOf("content:test.vib"),delivered)
+        gate.submit(arrival("messaging.app"),deliver)
+        assertEquals(listOf("test.vib"),extracted)
+    }
+
     @Test fun earlyCallbackIsDeliveredAfterSourcesLoadEvenIfNotificationWasRemoved() {
         val gate = CaptureSourceGate<String>()
         val received = mutableListOf<String>()

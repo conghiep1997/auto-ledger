@@ -33,6 +33,8 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boolean = true,hasAccess: () -> Boolean,openAccess: () -> Unit,onHealth: () -> Unit,onBack: () -> Unit) {
+    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deletingAll by rememberSaveable { mutableStateOf(false) }
     val access = rememberNotificationAccess(hasAccess)
     val connected by capture.captureConnected.collectAsStateWithLifecycle()
     val waiting by capture.captureWaiting.collectAsStateWithLifecycle()
@@ -61,6 +63,7 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
                 FilterChip(selected = !dismissed,onClick = { capture.showDismissed(false) },label = { Text(tr(R.string.ui_can_kiem_tra, count)) })
                 FilterChip(selected = dismissed,onClick = { capture.showDismissed(true) },label = { Text(tr(R.string.ui_a_bo_qua)) })
             }
+            TextButton(onClick = { deletingAll = true },enabled = !busy) { Text(tr(R.string.notifications_delete_all)) }
             error?.let { Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(it),color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall) }
         }
         if(readState.status == CatalogReadStatus.ERROR) item {
@@ -84,6 +87,7 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
                     Text(if(hidden) tr(R.string.review_hidden_preview) else raw.preview,
                         maxLines = 3,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
                     Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { deleting = raw.id },enabled = !busy) { Text(tr(R.string.ui_xoa_thong_bao_goc)) }
                     Text(if(dismissed) tr(R.string.ui_cham_e_khoi_phuc) else tr(R.string.ui_cham_e_xac_nhan_hoac_bo_qua),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -99,6 +103,16 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
             Spacer(Modifier.height(16.dp))
         }
     }
+    if(deleting != null || deletingAll) LedgerAlertDialog(
+        onDismissRequest = { deleting = null; deletingAll = false },
+        title = { Text(tr(if(deletingAll) R.string.notifications_delete_all else R.string.ui_xoa_thong_bao_goc_more)) },
+        text = { Text(tr(R.string.ui_giao_dich_a_ghi_nhan_van_uoc)) },
+        confirmButton = { TextButton(enabled = !busy,onClick = {
+            if(deletingAll) capture.deleteAllRaw() else deleting?.let(capture::deleteRaw)
+            deleting = null; deletingAll = false
+        }) { Text(tr(R.string.ui_xoa)) } },
+        dismissButton = { TextButton(onClick = { deleting = null; deletingAll = false }) { Text(tr(R.string.ui_huy)) } })
+
 }
 
 internal fun sourceLabel(source: String) = when(source) { "TPBANK" -> "TPBank"; "MOMO" -> "MoMo"; "VIB" -> "VIB"; "GENERIC" -> tr(R.string.extended_source_label); else -> tr(R.string.ui_nguon_a_chon) }

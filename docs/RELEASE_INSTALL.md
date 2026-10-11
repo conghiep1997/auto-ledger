@@ -10,16 +10,16 @@ Run from the project root:
 ```powershell
 python scripts/setup-release-signing.py
 python scripts/verify.py local assembleRelease assembleDebug lint
-python scripts/check-apk-native.py app/build/outputs/apk/release/app-release.apk
+python scripts/check-apk-native.py app/build/outputs/apk/release/AutoLedger-v1.0.14-release.apk
 ```
 
-Distribute `app/build/outputs/apk/release/app-release.apk`, never the unsigned
+Distribute `app/build/outputs/apk/release/AutoLedger-v{versionName}-release.apk`, never the unsigned
 APK. The release uses a persistent RSA signing key with v1/v2/v3 signatures.
 `assembleRelease` also exports a byte-identical named APK at
 `app/build/outputs/distribution/apk/release/AutoLedger-v{versionName}-release.apk`.
 `bundleRelease` exports the signed bundle at
 `app/build/outputs/distribution/bundle/release/AutoLedger-v{versionName}-release.aab`.
-Version names are resolved from Gradle; original artifact paths remain valid.
+Both original debug/release APK outputs and distribution copies include the Gradle version name and build type. Replace the example version in commands when the app version changes.
 The application exposes a PNG icon for installers and an adaptive launcher icon
 with a monochrome layer for Android themed icons.
 
@@ -37,7 +37,7 @@ adb devices -l
 adb -s SERIAL shell getprop ro.build.version.sdk
 adb -s SERIAL shell getprop ro.product.cpu.abilist
 adb -s SERIAL shell getconf PAGE_SIZE
-adb -s SERIAL install -r app/build/outputs/apk/release/app-release.apk
+adb -s SERIAL install -r app/build/outputs/apk/release/AutoLedger-v1.0.14-release.apk
 ```
 
 Record the exact installer error. `INSTALL_FAILED_UPDATE_INCOMPATIBLE` indicates

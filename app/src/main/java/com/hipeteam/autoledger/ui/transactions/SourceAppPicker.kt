@@ -35,7 +35,7 @@ internal fun SourceAppPicker(vm: IngestionViewModel,installed: List<InstalledSou
     var showAll by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var submitted by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    val suggestions = installed.filter { suggestedSourceKind(it) != null || suggestedSourcePurpose(it) == SourcePurpose.ORDERS }
+    val suggestions = installed.filter { suggestedSourceKind(it) != null && suggestedSourcePurpose(it) == SourcePurpose.FINANCIAL }
     val results = (if(showAll || query.isNotBlank()) installed else suggestions).filter { sourceAppMatchesSearch(it,query) }
     val chosen = installed.filter { it.packageName in selected && it.packageName !in enabled }
     LaunchedEffect(enabled,submitted,busy) {

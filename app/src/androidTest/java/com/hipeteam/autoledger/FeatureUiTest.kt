@@ -16,6 +16,7 @@ class FeatureUiTest {
         compose.onNodeWithText(compose.activity.getString(R.string.ui_cai_at),useUnmergedTree=true).performClick()
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText(compose.activity.getString(R.string.health_title)))
         compose.onNodeWithText(compose.activity.getString(R.string.health_title)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.capture_details)).performScrollTo().performClick()
         val label = compose.activity.getString(R.string.health_stored,0L).substringBefore(':')
         compose.onNodeWithTag("capture-health-list").performScrollToNode(hasText(label,substring=true))
         compose.waitUntil(10000) { compose.onAllNodes(hasText(label,substring=true)).fetchSemanticsNodes().isNotEmpty() }

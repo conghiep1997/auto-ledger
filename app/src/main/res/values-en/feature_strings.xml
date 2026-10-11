@@ -2,7 +2,7 @@
 <resources>
     <string name="selection_restore_failed">Could not restore the saved month/filters.</string>
     <string name="selection_save_failed">Could not save the month/filters. Please try again.</string>
-    <string name="health_title">Capture health</string>
+    <string name="health_title">Capture status</string>
     <string name="health_connected">Listener is connected</string>
     <string name="health_disconnected">Listener is not connected</string>
     <string name="health_sources">Enabled sources: %1$d</string>

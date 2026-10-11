@@ -32,33 +32,14 @@ internal fun ExtendedSourcesPanel(vm: IngestionViewModel,installed: List<Install
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if(showSources) sources.forEach { source ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(source.label,style = MaterialTheme.typography.titleMedium)
-                            if(source.purpose == SourcePurpose.ORDERS) Text(tr(R.string.order_source_review_only),style = MaterialTheme.typography.bodySmall)
-                            Text(tr(when {
-                                !source.enabled -> R.string.ui_ang_tat
-                                !access -> R.string.ux_source_access_needed
-                                !connected -> R.string.ux_source_reconnecting
-                                else -> R.string.ux_access_ready
-                            }),style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = source.enabled,onCheckedChange = { vm.saveExtendedSource(source.copy(enabled = it)) },enabled = !busy,
-                            modifier = Modifier.semantics { contentDescription = "${tr(R.string.extended_enabled)}: ${source.label}" })
-                    }
-                    HorizontalDivider()
-                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { editing = source.packageName },enabled = !busy) {
-                            LedgerIcon(LedgerSymbol.EDIT); Spacer(Modifier.width(6.dp)); Text(tr(R.string.extended_edit))
-                        }
-                        TextButton(onClick = { removing = source.packageName },enabled = !busy) {
-                            LedgerIcon(LedgerSymbol.DELETE); Spacer(Modifier.width(6.dp)); Text(tr(R.string.ui_xoa))
-                        }
-                    }
-                }
-            }
+            SourceCard(source.label,tr(when {
+                !source.enabled -> R.string.ui_ang_tat
+                !access -> R.string.ux_source_access_needed
+                !connected -> R.string.ux_source_reconnecting
+                else -> R.string.source_capture_on
+            }),busy,orderSource = source.purpose == SourcePurpose.ORDERS,enabled = source.enabled,
+                onToggle = { vm.saveExtendedSource(source.copy(enabled = it)) },
+                onEdit = { editing = source.packageName },onRemove = { removing = source.packageName })
         }
         if(showManualAdd) TextButton(onClick = { editing = "" },enabled = !busy) {
             LedgerIcon(LedgerSymbol.PLUS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.extended_add))

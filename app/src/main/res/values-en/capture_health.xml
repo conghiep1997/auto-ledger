@@ -15,4 +15,5 @@
     <string name="capture_notification_limit">A popup banner is not required: silent notifications can also be received. Transactions shown only in app history cannot be captured. Check transaction notification settings in the source app and Android.</string>
     <string name="capture_review_help">Saved notifications without enough information for automatic booking remain in the review inbox. Open an item to see the reason, confirm a transaction, or learn a template. Missing transaction details are not guessed.</string>
     <string name="capture_retry_unknown">Retry unsupported notification formats</string>
+    <string name="capture_details">Details</string>
 </resources>

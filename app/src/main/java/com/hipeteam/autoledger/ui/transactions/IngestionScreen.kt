@@ -35,7 +35,6 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
     var appLoading by remember { mutableStateOf(true) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var removingBuiltin by rememberSaveable { mutableStateOf<String?>(null) }
-    var showPermissionHelp by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestPicker) { if(requestPicker) { showPicker = true; onPickerShown() } }
     var installed by remember { mutableStateOf<List<InstalledSourceApp>>(emptyList()) }
@@ -77,24 +76,8 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
     var preparingSample by remember { mutableStateOf(false) }
     var learning by remember { mutableStateOf<com.hipeteam.autoledger.data.db.RawNotificationEntity?>(null) }
     val extendedSources by vm.extendedSources.collectAsStateWithLifecycle()
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp).testTag("source-settings-list"),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr(R.string.ux_notification_access),style = MaterialTheme.typography.titleMedium)
-                    Text(tr(if(!access) R.string.ux_access_needed else if(connected) R.string.ux_access_ready else R.string.ux_access_reconnecting),style = MaterialTheme.typography.bodyMedium)
-                    if(!access) Button(onClick = openAccess,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.ux_allow_access)) }
-                    else TextButton(onClick = onHealth) { Text(tr(R.string.health_title)) }
-                    TextButton(onClick = { showPermissionHelp = !showPermissionHelp }) {
-                        Text(tr(if(showPermissionHelp) R.string.ux_hide_help else R.string.ux_setup_help))
-                    }
-                    if(showPermissionHelp) {
-                        Text(tr(R.string.ui_android_cap_quyen_truy_cap_thong_bao),style = MaterialTheme.typography.bodySmall)
-                        DeviceCompatibilityHelp(access)
-                    }
-                }
-            }
-        }
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp).testTag("source-settings-list"),contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SourceAccessCard(access,connected,openAccess,onHealth) }
         item {
             Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -105,17 +88,11 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
             }
         }
         items(sources.filterValues { it.isNotBlank() }.entries.toList(),key = { "configured-${it.key}" }) { (source,name) ->
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(installed.firstOrNull { it.packageName == name }?.label ?: source.name,style = MaterialTheme.typography.titleMedium)
-                    Text(tr(if(!access) R.string.ux_access_needed else if(!connected) R.string.ux_access_reconnecting else R.string.source_capture_on),style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { removingBuiltin = source.name },enabled = !busy) {
-                        LedgerIcon(LedgerSymbol.DELETE); Spacer(Modifier.width(6.dp)); Text(tr(R.string.ux_remove_source))
-                    }
-                }
-            }
+            SourceCard(installed.firstOrNull { it.packageName == name }?.label ?: source.name,
+                tr(if(!access) R.string.ux_source_access_needed else if(!connected) R.string.ux_source_reconnecting else R.string.source_capture_on),
+                busy,onRemove = { removingBuiltin = source.name })
         }
-        item { ExtendedSourcesPanel(vm,installed,showManualAdd = false,access = access) }
+        if(extendedSources.isNotEmpty()) item { ExtendedSourcesPanel(vm,installed,showManualAdd = false,access = access) }
         if(appError) item { Text(tr(R.string.selection_load_error),color = MaterialTheme.colorScheme.error) }
         item { TextButton(onClick = { showAdvanced = !showAdvanced }) {
             LedgerIcon(LedgerSymbol.SETTINGS); Spacer(Modifier.width(8.dp)); Text(tr(R.string.source_advanced_options))
@@ -192,7 +169,6 @@ internal fun IngestionScreen(vm: IngestionViewModel,modifier: Modifier,hasAccess
                 }
             }
         }
-        item { Spacer(Modifier.height(20.dp)) }
     }
     removingBuiltin?.let { name ->
         LedgerAlertDialog(onDismissRequest = { removingBuiltin = null },title = { Text(tr(R.string.ux_remove_source)) },

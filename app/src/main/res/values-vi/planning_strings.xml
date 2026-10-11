@@ -21,7 +21,6 @@
     <string name="planning_expense">Chi tiêu</string>
     <string name="planning_income">Thu nhập</string>
     <string name="planning_budget_help">Lưu cùng danh mục sẽ thay ngân sách hiện có. Chi thực tế trừ hoàn tiền, không tính giao dịch bỏ qua và chuyển nội bộ. Tổng và từng danh mục là các giới hạn độc lập.</string>
-    <string name="notification_language_help">Ngôn ngữ chọn chỉ đổi giao diện. Nhận diện chung kiểm tra cả tiếng Việt và tiếng Anh; mẫu riêng cần khớp định dạng ngân hàng. Thông báo gốc giữ nguyên. Nội dung chưa nhận diện cần bạn kiểm tra.</string>
     <string name="learning_confirmed">Đã ghi giao dịch và kích hoạt mẫu học.</string>
     <string name="learning_activation_pending">Đã ghi giao dịch. Mẫu học sẽ được kích hoạt khi mở lại ứng dụng.</string>
 </resources>

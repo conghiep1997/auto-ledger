@@ -30,6 +30,9 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
     val reminders by vm.remindersEnabled.collectAsStateWithLifecycle()
     val access = rememberNotificationAccess(hasAccess)
     val connected by capture.captureConnected.collectAsStateWithLifecycle()
+    val sources by capture.sources.collectAsStateWithLifecycle()
+    val extended by capture.extendedSources.collectAsStateWithLifecycle()
+    val hasEnabledSources = sources.values.any { it.isNotBlank() } || extended.any { it.enabled }
     val context = androidx.compose.ui.platform.LocalContext.current
     val remindersAllowed = rememberNotificationAccess { context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED }
     val reminderPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
@@ -63,13 +66,13 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
     LazyColumn(Modifier.fillMaxSize().testTag("settings-list").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
         item {
-            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr(R.string.ui_nguon_quyen_notification),style = MaterialTheme.typography.titleMedium)
-                Text(tr(if(!access) R.string.ux_access_needed else if(connected) R.string.ux_access_ready else R.string.ux_access_reconnecting),style = MaterialTheme.typography.bodyMedium)
+            SettingsSection {
+                Text(tr(R.string.source_manager_title),style = MaterialTheme.typography.titleMedium)
+                Text(tr(if(!access) R.string.ux_access_needed else if(!connected) R.string.ux_source_reconnecting else if(!hasEnabledSources) R.string.capture_no_sources else R.string.source_capture_on),style = MaterialTheme.typography.bodySmall)
                 if(!access) Button(onClick = openAccess) { Text(tr(R.string.ux_allow_access)) }
-                Button(onClick = { onPageChange(SettingsPage.SOURCES) }) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
-                OutlinedButton(onClick = { onPageChange(SettingsPage.HEALTH) }) { Text(tr(R.string.health_title)) }
-            } }
+                OutlinedButton(onClick = { onPageChange(SettingsPage.SOURCES) }) { Text(tr(R.string.ui_thiet_lap_nguon_xem_mau)) }
+                if(!connected || !access || !hasEnabledSources) TextButton(onClick = { onPageChange(SettingsPage.HEALTH) }) { Text(tr(R.string.health_title)) }
+            }
         }
         item {
             val activity = context as? com.hipeteam.autoledger.MainActivity
@@ -77,7 +80,6 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
                 Text(tr(R.string.security_title),style = MaterialTheme.typography.titleMedium)
                 LabeledCheckbox(tr(R.string.security_lock),activity.lockEnabled) { activity.setAppLock(it) }
                 LabeledCheckbox(tr(R.string.security_screen),activity.screenProtected) { activity.setScreenProtection(it) }
-                Text(tr(R.string.security_help),style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
@@ -92,14 +94,11 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
                 Choice(tr(R.string.language),language,listOf("" to tr(R.string.language_system),"vi" to "Tiếng Việt","en" to "English")) {
                     localeManager.applicationLocales = android.os.LocaleList.forLanguageTags(it)
                 }
-                Text(tr(R.string.language_help),style = MaterialTheme.typography.bodySmall)
-                Text(tr(R.string.notification_language_help),style = MaterialTheme.typography.bodySmall)
                 LabeledCheckbox(tr(R.string.trust_reminders),reminders,enabled = !busy) { enabled ->
                     if(!enabled) vm.setRemindersEnabled(false)
                     else if(context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.setRemindersEnabled(true)
                     else reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 }
-                Text(tr(R.string.trust_reminders_help),style = MaterialTheme.typography.bodySmall)
                 if(reminders && !remindersAllowed) TextButton(onClick = { reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text(tr(R.string.trust_allow_reminders)) }
             }
         }
@@ -107,20 +106,16 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
             SettingsSection {
             Text(tr(R.string.ui_bao_cao),style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = { zoneDialog = true },enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.ui_mui_gio, zone)) }
-            Text(tr(R.string.ui_thoi_gian_uoc_luu_theo_utc_bao),style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
             SettingsSection {
             Text(tr(R.string.ui_du_lieu_tren_thiet_bi),style = MaterialTheme.typography.titleMedium)
             Choice(tr(R.string.ui_giu_thong_bao_goc),retention.toString(),listOf("0" to tr(R.string.ui_en_khi_tu_xoa),"30" to tr(R.string.ui_30_ngay),"90" to tr(R.string.ui_90_ngay))) { vm.setRetention(it.toInt()) }
-            Text(tr(R.string.ui_chon_thoi_han_khong_tu_xoa_nhan),style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { cleanup = true },enabled = !busy && retention > 0,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.ui_don_thong_bao_theo_thoi_han)) }
             OutlinedButton(onClick = onExport,enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.ui_xuat_tat_ca_giao_dich_ra_csv)) }
-            Text(tr(R.string.ui_csv_khong_chua_thong_bao_goc_hoac),style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onBackup,enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.backup_create)) }
             OutlinedButton(onClick = onRestore,enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.backup_restore)) }
-            Text(tr(R.string.backup_help),style = MaterialTheme.typography.bodySmall)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             OutlinedButton(onClick = { deleteAll = true },enabled = !busy,modifier = Modifier.fillMaxWidth(),colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(tr(R.string.ui_xoa_toan_bo_du_lieu)) }
             }
@@ -129,7 +124,6 @@ internal fun SettingsScreen(vm: LedgerViewModel,capture: IngestionViewModel,hasA
             SettingsSection {
             Text(tr(R.string.ui_quyen_rieng_tu),style = MaterialTheme.typography.titleMedium)
             Text(tr(R.string.ui_khong_server_khong_analytics_khong_quyen_internet))
-            Text(tr(R.string.ui_notification_co_the_khong_en_khi_app),style = MaterialTheme.typography.bodySmall)
             Text(tr(R.string.ui_autoledger_1_0_android_13_tro_len),style = MaterialTheme.typography.labelMedium)
             }
             Spacer(Modifier.height(24.dp))

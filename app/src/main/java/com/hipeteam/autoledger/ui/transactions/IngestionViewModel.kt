@@ -150,6 +150,11 @@ class IngestionViewModel(
     }
     fun confirm(candidate: RelationCandidate) = action { notifications.confirm(candidate) }
     fun unlink(id: Long) = action { notifications.unlink(id) }
+    fun deleteAllRaw() = action {
+        notifications.deleteAllRaw()
+        closeRawDetail()
+        mutableReviewPage.value = 0
+    }
     fun deleteRaw(id: Long) = action {
         notifications.deleteRaw(id)
         if (mutableRawDetail.value?.id == id) closeRawDetail()

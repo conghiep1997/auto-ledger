@@ -112,11 +112,13 @@ androidComponents {
             if (buildTypeSuffix.isEmpty()) it else it.removeSuffix(buildTypeSuffix)
         }
         val capitalized = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val apkName = version.map { "AutoLedger-v$it-${variant.buildType}.apk" }
+        variant.outputs.single().outputFileName.set(apkName)
         val exportApk = tasks.register<ExportNamedApk>("export${capitalized}Apk") {
             apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
             artifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
-            destination.set(layout.buildDirectory.file(version.map {
-                "outputs/distribution/apk/${variant.name}/AutoLedger-v$it-${variant.buildType}.apk"
+            destination.set(layout.buildDirectory.file(apkName.map {
+                "outputs/distribution/apk/${variant.name}/$it"
             }))
         }
         tasks.matching { it.name == "assemble$capitalized" }.configureEach {

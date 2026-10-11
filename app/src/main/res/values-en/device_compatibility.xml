@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="compat_notification_scope">Automatic capture needs notification access, not SMS access. Android grants broad notification access; AutoLedger extracts content only from selected sources and does not store OTP notifications. Manual entry works without this access.</string>
+    <string name="compat_play_protect">Keep Play Protect enabled. If APK installation is blocked, use an official distribution channel or await Google review; the app cannot unblock installation or grant itself access.</string>
     <string name="compat_source_retry">Source settings could not be read; an automatic retry is scheduled.</string>
     <string name="compat_intake_waiting">Received notifications waiting to enter history: %1$d</string>
     <string name="compat_intake_full">The intake inbox is full; the new notification was not saved. Check free space and reconcile transactions in the source app.</string>

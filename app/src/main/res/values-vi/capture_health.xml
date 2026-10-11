@@ -15,4 +15,5 @@
     <string name="capture_notification_limit">Không cần popup nổi: thông báo im lặng cũng có thể được nhận. Giao dịch chỉ xuất hiện trong lịch sử ứng dụng sẽ không được bắt. Kiểm tra thông báo giao dịch trong ứng dụng nguồn và cài đặt Android.</string>
     <string name="capture_review_help">Thông báo đã lưu nhưng chưa đủ thông tin để ghi tự động vẫn nằm trong mục cần kiểm tra. Mở từng mục để xem lý do, xác nhận giao dịch hoặc học mẫu. Không tự đoán giao dịch thiếu thông tin.</string>
     <string name="capture_retry_unknown">Thử nhận diện lại mẫu chưa hỗ trợ</string>
+    <string name="capture_details">Chi tiết</string>
 </resources>

@@ -6,7 +6,6 @@
     <string name="security_title">App protection</string>
     <string name="security_lock">Lock when leaving the app</string>
     <string name="security_screen">Block screenshots and screen recording</string>
-    <string name="security_help">Unlock with biometrics or your device credential. Notification capture continues while the app is locked.</string>
     <string name="security_unlock">Unlock AutoLedger</string>
     <string name="security_locked">AutoLedger is locked</string>
     <string name="security_auth_failed">Not authenticated. Try again to unlock.</string>

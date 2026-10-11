@@ -25,6 +25,100 @@ import kotlinx.coroutines.flow.first
 @RunWith(AndroidJUnit4::class)
 class ReportChartsUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun populatedOverviewChartsSelectCategoriesAndOpenExactBucket() {
+        val buckets = ReportRange(ReportPeriod.WEEK,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh"))
+        val points = buckets.mapIndexed { index,bucket -> ChartPoint(bucket,100000L*(index+1),42000L*(index+1)) }
+        var large by mutableStateOf(false)
+        var opened: Pair<TimeBucket,String>? = null
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,if(large) 1.8f else 1f)) {
+                    AutoLedgerTheme {
+                        Column(Modifier.widthIn(max = 360.dp).fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            CategoryChart(listOf(com.hipeteam.autoledger.data.db.CategoryTotal("FOOD","EXPENSE",750000),
+                                com.hipeteam.autoledger.data.db.CategoryTotal("SHOPPING","EXPENSE",250000)),
+                                com.hipeteam.autoledger.data.db.DefaultCategories.values,
+                                com.hipeteam.autoledger.transaction.model.AccountingTotals(0,1000000,0),compact = true)
+                            TrendChart(points,"Asia/Ho_Chi_Minh",ReportPeriod.WEEK,false,compact = true) { bucket,type -> opened = bucket to type }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText(money(1000000)).performScrollTo().assertIsDisplayed()
+        screenshot("overview-donut-populated")
+        compose.onNodeWithText(com.hipeteam.autoledger.i18n.categoryLabel(com.hipeteam.autoledger.data.db.DefaultCategories.values.first { it.id == "FOOD" })).performScrollTo().performClick()
+        compose.onAllNodesWithText(money(750000)).assertCountEquals(2)
+        compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.trend_open_expense)).performScrollTo().performClick()
+        assertEquals(buckets.first() to "EXPENSE",opened)
+        compose.onNodeWithTag("trend-data-plot").performScrollTo()
+        screenshot("overview-bars-populated")
+        compose.runOnUiThread { large = true }
+        compose.onNodeWithText(money(250000)).performScrollTo().assertIsDisplayed()
+        screenshot("overview-donut-large-text")
+    }
+    @Test fun donutKeepsLongTotalsReadableOutsideRing() {
+        val value = 9000000000000000L
+        compose.runOnUiThread { compose.activity.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,1.8f)) {
+                AutoLedgerTheme { Column(Modifier.widthIn(max = 320.dp).fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                    CategoryChart(listOf(com.hipeteam.autoledger.data.db.CategoryTotal("FOOD","EXPENSE",value)),
+                        com.hipeteam.autoledger.data.db.DefaultCategories.values,
+                        com.hipeteam.autoledger.transaction.model.AccountingTotals(0,value,0),compact = true)
+                } }
+            }
+        } }
+        compose.onAllNodesWithText(money(value)).assertCountEquals(2)
+        compose.onAllNodesWithText(money(value))[0].performScrollTo().assertIsDisplayed()
+        screenshot("donut-long-total")
+    }
+    @Test fun refundOnlyReportKeepsItsPlotFrameAndExplainsZeroSpending() {
+        val bucket = ReportRange(ReportPeriod.DAY,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh")).first()
+        var opened: Pair<TimeBucket,String>? = null
+        compose.runOnUiThread { compose.activity.setContent {
+            AutoLedgerTheme { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                TrendChart(listOf(ChartPoint(bucket,refund = 42000)),"Asia/Ho_Chi_Minh",ReportPeriod.DAY,false,compact = true) { interval,type -> opened = interval to type }
+            } }
+        } }
+        compose.onNodeWithTag("trend-empty-plot").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.trend_refunds_only)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.trend_open_refund)).performScrollTo().performClick()
+        assertEquals(bucket to "REFUND",opened)
+    }
+    @Test fun changingBucketsResetsPointSelectionBeforeOpeningHistory() {
+        val buckets = ReportRange(ReportPeriod.WEEK,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh"))
+        var points by mutableStateOf(buckets.map { ChartPoint(it,expense = 100) })
+        var opened: TimeBucket? = null
+        compose.runOnUiThread { compose.activity.setContent {
+            AutoLedgerTheme { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                TrendChart(points,"Asia/Ho_Chi_Minh",ReportPeriod.WEEK,false,compact = true) { bucket,_ -> opened = bucket }
+            } }
+        } }
+        repeat(3) { compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().performClick() }
+        compose.runOnUiThread { points = listOf(ChartPoint(buckets.last(),expense = 200)) }
+        compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText(text(R.string.trend_open_expense)).performScrollTo().performClick()
+        assertEquals(buckets.last(),opened)
+    }
+    @Test fun emptyReportsStillDrawDonutAndColumnFrame() {
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                AutoLedgerTheme {
+                    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                        CategoryChart(emptyList(),emptyList(),com.hipeteam.autoledger.transaction.model.AccountingTotals(0,0,0),compact = true)
+                        TrendChart(emptyList(),"Asia/Ho_Chi_Minh",ReportPeriod.MONTH,false,compact = true) { _,_ -> }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("category-donut").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("trend-empty-plot").performScrollTo().assertIsDisplayed()
+        screenshot("empty-report-charts")
+    }
     @Test fun intradayChartOpensHistoryWithValidDates() {
         val app = compose.activity.application as AutoLedgerApplication
         val store = androidx.lifecycle.ViewModelStore()
@@ -107,12 +201,25 @@ class ReportChartsUiTest {
             compose.onNodeWithText(text(R.string.trend_bar_title)).assertDoesNotExist()
             compose.onNodeWithContentDescription(text(R.string.amounts_show)).performScrollTo().performClick()
             compose.waitUntil(10000) { kotlinx.coroutines.runBlocking { !app.settings.amountsHidden.first() } }
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithContentDescription(text(R.string.amounts_hide)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitForIdle()
             compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
             compose.onNodeWithText(text(R.string.trend_bar_title)).performScrollTo().assertIsDisplayed()
             screenshot("dashboard-bars")
-            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_line_title)))
-            compose.onNodeWithText(text(R.string.trend_line_title)).performScrollTo().assertIsDisplayed()
-            screenshot("dashboard-line")
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.ui_phan_bo_theo_danh_muc)))
+            compose.onNodeWithText(text(R.string.ui_phan_bo_theo_danh_muc)).assertIsDisplayed()
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasTestTag("category-donut"))
+            compose.onNodeWithTag("category-donut").assertIsDisplayed()
+            screenshot("dashboard-donut")
+            compose.onNodeWithText(text(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+            compose.onNodeWithText(text(R.string.ui_tong_quan),useUnmergedTree = true).performClick()
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
+            compose.onNodeWithText(text(R.string.trend_bar_title)).assertIsDisplayed()
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
+            compose.onNodeWithText(text(R.string.trend_bar_title)).assertIsDisplayed()
         } finally { kotlinx.coroutines.runBlocking { app.settings.setAmountsHidden(previous) } }
     }
     private fun text(id: Int) = compose.activity.getString(id)

@@ -1,5 +1,6 @@
 """Bounded-output AutoLedger verification; detailed output stays in ignored build logs."""
 import argparse
+import json
 from datetime import datetime
 import os
 from pathlib import Path
@@ -13,6 +14,18 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "app/build/reports/verification"
+
+
+def built_apk(variant):
+    directory = ROOT / "app/build/outputs/apk" / variant
+    metadata = json.loads((directory / "output-metadata.json").read_text(encoding="utf-8"))
+    elements = metadata["elements"]
+    if len(elements) != 1:
+        raise ValueError(f"Expected one universal APK for {variant}")
+    apk = (directory / elements[0]["outputFile"]).resolve()
+    if apk.parent != directory.resolve() or not apk.is_file() or apk.suffix != ".apk":
+        raise ValueError(f"Invalid or missing APK output for {variant}")
+    return apk
 
 
 def run_logged(command, label, env, dry_run=False, require_instrumentation=False):
@@ -101,8 +114,8 @@ def main():
             parser.error("Process recovery needs separate processes; use --full or Verify-DeviceRegression.ps1 -ProcessRecoveryOnly")
         adb = [str(args.adb), "-s", args.serial]
         if args.install:
-            for variant in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
-                run_logged(adb + ["install", "-r", str(ROOT / "app/build/outputs/apk" / variant)], "install", env, args.dry_run)
+            for variant in ("debug", "androidTest/debug"):
+                run_logged(adb + ["install", "-r", str(built_apk(variant))], "install", env, args.dry_run)
         if args.full:
             run_logged(["powershell.exe", "-NoProfile", "-File", str(ROOT / "scripts/Verify-DeviceRegression.ps1"),
                         "-Serial", args.serial, "-Adb", str(args.adb)], "device-full", env, args.dry_run)

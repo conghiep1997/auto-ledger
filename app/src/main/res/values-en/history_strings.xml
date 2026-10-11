@@ -2,5 +2,4 @@
     <string name="history_show_filters">Filters (%1$d) ▾</string>
     <string name="history_hide_filters">Hide filters (%1$d) ▴</string>
     <string name="history_day_pattern">EEEE, MMM d, yyyy</string>
-    <string name="history_selected_month">View transactions for this month</string>
 </resources>

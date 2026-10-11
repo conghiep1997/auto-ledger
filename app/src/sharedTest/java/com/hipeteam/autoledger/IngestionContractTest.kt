@@ -95,23 +95,14 @@ abstract class IngestionContractTest {
         repo.resumePending()
         assertEquals(60,repo.transactions.first().size)
     }
-    @Test fun momoRealSamplePersistsCompleteFieldsAndReplaysOnce() = runBlocking {
+    @Test fun momoCreditNotificationsAreExcludedFromDebitOnlyIntake() = runBlocking {
         val title = "Nhận tiền chuyển khoản vào Túi Thần Tài"
         val text = "Bạn đã nhận 10.000đ vào Túi Thần Tài bằng phương thức chuyển khoản từ ngân hàng."
         val n = input().copy(packageName = com.hipeteam.autoledger.source.MoMoSource.PACKAGE_NAME,
             source = TransactionSource.MOMO, title = title, text = text)
         repo.ingest(n); repo.ingest(n); repo.reprocess()
-        val raw = repo.momoSamples.first().single()
-        assertEquals(title, raw.title)
-        assertEquals(text, raw.text)
-        assertEquals(title + "\n" + text, raw.rawText)
-        assertEquals("PARSED", raw.parseStatus)
-        val transaction = repo.transactions.first().single()
-        assertEquals("MOMO_GOD_OF_WEALTH", transaction.accountType)
-        assertEquals("CREDIT", transaction.direction)
-        assertEquals("INCOME", transaction.type)
-        assertEquals("TRANSFER", transaction.category)
-        assertEquals(10000L, transaction.amount)
+        assertTrue(repo.momoSamples.first().isEmpty())
+        assertTrue(repo.transactions.first().isEmpty())
     }
     @Test fun replayAndReferenceDeduplicationRetainEvidence() = runBlocking {
         repo.ingest(input()); repo.ingest(input()); repo.ingest(input("two")); repo.reprocess()

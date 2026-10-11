@@ -3,7 +3,7 @@
     <string name="source_add_apps">Add source</string>
     <string name="source_picker_help">Choose apps, then tap Add sources.</string>
     <string name="source_search_apps">Search apps</string>
-    <string name="source_search_example">For example: VIB, MoMo, Grab, Xanh SM…</string>
+    <string name="source_search_example">For example: VIB, MoMo, TPBank…</string>
     <string name="source_suggested">Suggested</string>
     <string name="source_all_apps">All apps</string>
     <string name="source_select_suggested">Select all suggestions</string>
@@ -16,8 +16,4 @@
     <string name="source_advanced_options">Advanced</string>
     <string name="source_manager_title">Money sources</string>
     <string name="source_toolbar">Money sources</string>
-    <string name="source_welcome_question">Which banks or wallets do you use?</string>
-    <string name="source_welcome_help">Choose apps on this device to capture transactions. You can add more sources anytime.</string>
-    <string name="source_find_apps">Find apps on device</string>
-    <string name="source_later">Later</string>
 </resources>

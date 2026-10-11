@@ -15,7 +15,9 @@ internal fun DeviceCompatibilityHelp(hasAccess: Boolean) {
     val context = LocalContext.current
     var unavailable by remember { mutableStateOf(false) }
     if (!hasAccess) {
+        Text(tr(R.string.compat_notification_scope))
         Text(tr(R.string.compat_restricted_settings))
+        Text(tr(R.string.compat_play_protect))
         TextButton(onClick = {
             try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 "package:${context.packageName}".toUri())); unavailable = false }

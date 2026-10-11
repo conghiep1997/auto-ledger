@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="compat_notification_scope">Tự ghi nhận cần quyền đọc thông báo, không cần quyền đọc SMS. Android cấp quyền thông báo có phạm vi rộng; AutoLedger chỉ trích nội dung từ nguồn bạn đã chọn và không lưu thông báo OTP. Bạn vẫn có thể nhập tay khi không cấp quyền.</string>
+    <string name="compat_play_protect">Giữ Play Protect bật. Nếu bản APK bị chặn khi cài, hãy dùng kênh phân phối chính thức hoặc chờ kết quả Google xem xét; app không thể tự gỡ chặn hay tự cấp quyền.</string>
     <string name="compat_source_retry">Không đọc được cấu hình nguồn; sẽ thử lại tự động.</string>
     <string name="compat_intake_waiting">Thông báo đã nhận chờ ghi vào lịch sử: %1$d</string>
     <string name="compat_intake_full">Hộp chờ đã đầy; thông báo mới chưa được lưu. Hãy kiểm tra dung lượng và đối chiếu giao dịch trong ứng dụng nguồn.</string>

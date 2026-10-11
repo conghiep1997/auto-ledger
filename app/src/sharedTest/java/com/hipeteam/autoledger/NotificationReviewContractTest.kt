@@ -18,6 +18,73 @@ import java.time.Instant
 
 abstract class NotificationReviewContractTest {
     protected abstract fun context(): Context
+    @Test fun recoveryRecognizesOldMyVibDebitsWithoutChangingUnclearCreditsOrUserDecisions() = runBlocking {
+        val source = com.hipeteam.autoledger.source.ExtendedSource("test.myvib","MyVIB")
+        val configured = NotificationRepository(db,extendedSources = { listOf(source) })
+        val originals = mutableListOf<Long>()
+        for(route in listOf(TransactionSource.VIB,TransactionSource.GENERIC)) {
+            for(amount in listOf("35,500","124,170","44,843","366,000")) {
+                val event = sample("$route-$amount").copy(packageName = source.packageName,source = route,
+                    text = "Thẻ tín dụng •••• 5443, phát sinh -$amount đ vào lúc 18:15 08/10/2026. Hạn mức khả dụng: 10,000,000 đ")
+                val id = requireNotNull(configured.capture(event))
+                val raw = requireNotNull(db.ledgerDao().raw(id))
+                db.ledgerDao().updateRaw(raw.copy(parseStatus = "UNSUPPORTED",reason = "UNKNOWN_VIB_FORMAT",parserVersion = 1))
+                originals.add(id)
+            }
+        }
+        for((key,text,state) in listOf(
+            Triple("credit","Thẻ tín dụng •••• 5443, phát sinh +35,500 đ vào lúc 18:15 08/10/2026.","OPEN"),
+            Triple("unclear","Giao dịch 35,500 đ", "OPEN"),
+            Triple("invalid-date","Thẻ tín dụng •••• 5443, phát sinh -35,500 đ vào lúc 18:15 31/02/2026.","OPEN"),
+            Triple("dismissed","Thẻ tín dụng •••• 5443, phát sinh -35,500 đ vào lúc 18:15 08/10/2026.","DISMISSED"))) {
+            val id = requireNotNull(configured.capture(sample(key).copy(source = TransactionSource.VIB,text = text)))
+            db.ledgerDao().raw(id)?.let { db.ledgerDao().updateRaw(it.copy(parseStatus = "UNSUPPORTED",parserVersion = 1,reviewState = state)) }
+        }
+        configured.resumePending()
+        assertEquals(8,configured.transactions.first().size)
+        for(id in originals) {
+            val raw = requireNotNull(db.ledgerDao().raw(id))
+            val transaction = requireNotNull(db.ledgerDao().linkedTransaction(id))
+            assertEquals("PARSED",raw.parseStatus)
+            assertEquals("EXPENSE",transaction.parsedType)
+            assertEquals(Instant.parse("2026-10-08T11:15:00Z").toEpochMilli(),transaction.transactionTime)
+            assertTrue(transaction.amount in listOf(35_500L,124_170L,44_843L,366_000L))
+        }
+        configured.resumePending()
+        assertEquals(8,configured.transactions.first().size)
+        for(raw in configured.raw.first().filter { it.notificationKey in listOf("credit","unclear","dismissed","invalid-date") }) {
+            assertNull(db.ledgerDao().linkedTransaction(raw.id))
+            assertEquals("UNSUPPORTED",raw.parseStatus)
+        }
+    }
+    @Test fun orderIntakeDropsNoiseBeforeSavingButKeepsFinancialEvidence() = runBlocking {
+        val order = com.hipeteam.autoledger.source.ExtendedSource("com.grabtaxi.passenger","Grab",
+            purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
+        val configured = NotificationRepository(db,extendedSources = { listOf(order) },orderDecisionWindowMs = 60_000L)
+        for(text in listOf("Tài xế đã đến", "Ưu đãi giảm 50.000đ", "Đơn hàng đang giao")) {
+            val event = sample(text).copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = text)
+            assertNull(configured.capture(event))
+        }
+        assertTrue(configured.raw.first().isEmpty())
+        assertTrue(configured.transactions.first().isEmpty())
+        val noise = sample("legacy-noise").copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = "Tài xế đã đến")
+        val noiseId = db.ledgerDao().insertRaw(RawNotificationEntity(deliveryIdentity = TransactionFingerprint.raw(noise),
+            packageName = noise.packageName,notificationKey = noise.notificationKey,postTime = noise.postTime,
+            receivedAt = noise.receivedAt.toEpochMilli(),source = noise.source.name,title = noise.title,text = noise.text,
+            bigText = null,subText = null,textLines = "",groupKey = null,groupSummary = false,rawText = noise.rawText,
+            parseStatus = "AMBIGUOUS",reason = "ORDER_REQUIRES_REVIEW"))
+        val price = sample("price").copy(packageName = order.packageName,source = TransactionSource.GENERIC,text = "Cước chuyến đi 42.000đ")
+        val id = ingestOrderEvent(configured,price)
+        assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+        assertEquals("ORDER_REQUIRES_REVIEW",db.ledgerDao().raw(id)?.reason)
+        assertNull(db.ledgerDao().linkedTransaction(id))
+        configured.resumePending()
+        assertEquals("DISMISSED",db.ledgerDao().raw(noiseId)?.reviewState)
+        assertEquals("OPEN",db.ledgerDao().raw(id)?.reviewState)
+        // A bank's unknown format remains available for confirmation; this filter is order-only.
+        assertNotNull(configured.capture(sample("bank-unknown").copy(text = "Unknown bank notification")))
+        configured.clearAll()
+    }
     @Test fun competingOrdersUseTheirOwnAccountConfiguration() = runBlocking {
         val card = com.hipeteam.autoledger.source.ExtendedSource("test.card.orders","Card orders",
             accountType = AccountType.CREDIT_CARD,purpose = com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
@@ -575,6 +642,17 @@ abstract class NotificationReviewContractTest {
         val second = async { runCatching { repo.confirmNotification(id,entry()) }.isSuccess }
         assertEquals(1,listOf(first.await(),second.await()).count { it })
         assertEquals(1,repo.transactions.first().size)
+    }
+    @Test fun deletingAllRawKeepsBookedTransactionsAndScrubsEvidenceAcrossPages() = runBlocking {
+        repo.ingest(sample())
+        val raw = repo.reviewNotifications(false,0).first().single()
+        val id = repo.confirmNotification(raw.id,entry())
+        repeat(105) { repo.ingest(sample("noise-$it")) }
+        repo.deleteAllRaw()
+        assertTrue(repo.raw.first().isEmpty())
+        assertEquals(1,repo.transactions.first().size)
+        assertEquals("",LedgerRepository(db).detail(id).transaction.rawText)
+        assertEquals(0,repo.reviewCount.first())
     }
     @Test fun exactRecaptureAfterRawDeletionRestoresEvidenceWithoutBookingAgain() = runBlocking {
         repo.ingest(sample())

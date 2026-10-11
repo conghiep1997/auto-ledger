@@ -23,6 +23,25 @@ import org.robolectric.annotation.GraphicsMode
 class CaptureHealthUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun missingSourceWarningIsVisibleWithoutExpandingDetails() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val previous = runBlocking { app.settings.extendedSources.first() }
+        val vm = IngestionViewModel(app.notifications,app.settings,app.captureStatus,SavedStateHandle())
+        try {
+            runBlocking { app.settings.restoreExtendedSources(com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(
+                listOf(com.hipeteam.autoledger.source.ExtendedSource("test.missingapp","Missing source")))) }
+            compose.runOnUiThread { compose.activity.setContent {
+                com.hipeteam.autoledger.ui.theme.AutoLedgerTheme { CaptureHealthScreen(vm,{ true },{},onBack = {}) }
+            } }
+            compose.onNodeWithTag("capture-health-list").performScrollToNode(hasText(compose.activity.getString(R.string.capture_source_not_visible)))
+            compose.onNodeWithText(compose.activity.getString(R.string.capture_source_not_visible)).assertIsDisplayed()
+            compose.onNodeWithText("Missing source").assertIsDisplayed()
+            compose.onNodeWithText("Missing source: test.missingapp").assertDoesNotExist()
+        } finally {
+            runBlocking { app.settings.restoreExtendedSources(com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(previous)) }
+        }
+    }
+
     @Test fun extendedSourceReadinessTracksAccessAndConnection() {
         val app = compose.activity.application as AutoLedgerApplication
         val previous = runBlocking { app.settings.extendedSources.first() }
@@ -47,9 +66,9 @@ class CaptureHealthUiTest {
             connected.value = true
             compose.waitUntil(5_000) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
-                compose.onAllNodesWithText(compose.activity.getString(R.string.ux_access_ready)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText(compose.activity.getString(R.string.source_capture_on)).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText(compose.activity.getString(R.string.ux_access_ready)).assertIsDisplayed()
+            compose.onNodeWithText(compose.activity.getString(R.string.source_capture_on)).assertIsDisplayed()
         } finally {
             runBlocking { app.settings.restoreExtendedSources(com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(previous)) }
         }
@@ -78,7 +97,11 @@ class CaptureHealthUiTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
             recovered.get()
         }
-        compose.onNodeWithText(label).assertIsNotEnabled()
+        compose.waitUntil(5_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            compose.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithText(label).assertDoesNotExist()
     }
 
     @Test fun missingAccessDisablesReconnectAndSettingsActionRemainsAvailable() {

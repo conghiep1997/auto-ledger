@@ -68,7 +68,8 @@ object GenericNotificationParser {
     fun parse(input: NotificationInput,source: ExtendedSource): ParseResult {
         if(!source.enabled || input.packageName != source.packageName) return fail(ParseStatus.UNSUPPORTED,"SOURCE_DISABLED")
         if(source.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS)
-            return fail(ParseStatus.AMBIGUOUS,"ORDER_REQUIRES_REVIEW")
+            return if(com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(input))
+                fail(ParseStatus.AMBIGUOUS,"ORDER_REQUIRES_REVIEW") else fail(ParseStatus.UNSUPPORTED,"ORDER_NO_MONEY_EVIDENCE")
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return fail(ParseStatus.UNSUPPORTED,"NON_TRANSACTION")
         val text = normalize(input.rawText)
         if(text.length > 4096) return fail(ParseStatus.UNSUPPORTED,"GENERIC_CONTENT_TOO_LONG")

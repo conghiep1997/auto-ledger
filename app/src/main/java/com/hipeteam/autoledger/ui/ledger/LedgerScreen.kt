@@ -104,7 +104,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                         LedgerIcon(LedgerSymbol.WALLET); Spacer(Modifier.width(6.dp)); Text(tr(if(compactToolbar) R.string.ux_sources_short else R.string.source_toolbar))
                     }
                     if(tab == 1 && !reviewInbox) IconButton(onClick = { vm.setAmountsHidden(!hidden) },
-                        modifier = Modifier.semantics { contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide) }) { LedgerIcon(LedgerSymbol.EYE) }
+                        modifier = Modifier.testTag("history-amount-visibility").semantics { contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide) }) { LedgerIcon(if(hidden) LedgerSymbol.EYE_OFF else LedgerSymbol.EYE) }
                     IconButton(onClick = { if(tab != 1) returnToAccounts = false; tab = 1; settingsPage = SettingsPage.MAIN; reviewInbox = true; capture.showDismissed(false) },
                         modifier = Modifier.semantics {
                             contentDescription = tr(R.string.visual_review_action)
@@ -139,9 +139,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                 }
             }
             when(tab) {
-                0 -> Dashboard(vm,capture,access,openAccess,onHealth = { settingsPage = SettingsPage.HEALTH; tab = 3 },onSourcePicker = { requestSourcePicker = true; tab = 3; settingsPage = SettingsPage.SOURCES; capture.dismissSourceSetup() },onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onSetup = { settingsPage = SettingsPage.SOURCES; tab = 3 },onHistory = { tab = 1 },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) },onExport = {
-                    exportAll = false; export.launch("AutoLedger-${vm.month.value}.csv")
-                })
+                0 -> Dashboard(vm,capture,access,openAccess,onHealth = { settingsPage = SettingsPage.HEALTH; tab = 3 },onSourcePicker = { requestSourcePicker = true; tab = 3; settingsPage = SettingsPage.SOURCES; capture.dismissSourceSetup() },onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) })
                 1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false,hasAccess = hasAccess,openAccess = openAccess,onHealth = { reviewInbox = false; tab = 3; settingsPage = SettingsPage.HEALTH }) { reviewInbox = false }
                      else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) },showPrivacyControl = false)
                 2 -> PlanningScreen(vm)
@@ -193,137 +191,9 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
     }
 }
 
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,access: Boolean,openAccess: () -> Unit,onHealth: () -> Unit,onSourcePicker: () -> Unit,onChartHistory: (com.hipeteam.autoledger.data.repository.TimeBucket,String) -> Unit,onAdd: () -> Unit,onSetup: () -> Unit,onHistory: () -> Unit,onMonthHistory: () -> Unit,onReview: () -> Unit,onExport: () -> Unit) {
-    val setupPrompt by capture.sourceSetupPrompt.collectAsStateWithLifecycle()
-    val connected by capture.captureConnected.collectAsStateWithLifecycle()
-    val chartState by vm.chartReadState.collectAsStateWithLifecycle()
-    val report by vm.report.collectAsStateWithLifecycle()
-    val range by vm.range.collectAsStateWithLifecycle()
-    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
-    val zone by vm.zone.collectAsStateWithLifecycle()
-    val categories by vm.categories.collectAsStateWithLifecycle()
-    val sources by capture.sources.collectAsStateWithLifecycle()
-    val extendedSources by capture.extendedSources.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val recentState by capture.transactionReadState.collectAsStateWithLifecycle()
-    val recent = recentState.values
-    val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
-    val provisionalCount by vm.provisionalCount.collectAsStateWithLifecycle()
-    val uncategorizedCount by vm.uncategorizedCount.collectAsStateWithLifecycle()
-    val budgets by vm.budgetReadState.collectAsStateWithLifecycle()
-    val recurring by vm.recurringReadState.collectAsStateWithLifecycle()
-    val previousSpending by vm.previousSpending.collectAsStateWithLifecycle()
-    val provisionalState by vm.provisionalReadState.collectAsStateWithLifecycle()
-    val uncategorizedState by vm.uncategorizedReadState.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize().testTag("dashboard").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (!access || !connected) item { CaptureAccessReminder(access,connected,openAccess,onHealth,compact = setupPrompt == false) }
-        if (setupPrompt == true) item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr(R.string.source_welcome_question),style = MaterialTheme.typography.titleMedium)
-                        Text(tr(R.string.source_welcome_help),style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                onSourcePicker()
-                            }) { Text(tr(R.string.source_find_apps)) }
-                            TextButton(onClick = capture::dismissSourceSetup) { Text(tr(R.string.source_later)) }
-                        }
-                    }
-                }
-        }
-        item { ReportPeriodControls(vm,range,zone) }
-        item { DashboardSummary(report.totals,hidden) { vm.setAmountsHidden(!hidden) } }
-        item {
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tr(R.string.trust_at_glance),style = MaterialTheme.typography.titleMedium)
-                if(!report.error && (provisionalState.status == CatalogReadStatus.ERROR || uncategorizedState.status == CatalogReadStatus.ERROR)) CatalogReadError(vm::retryData)
-                if(provisionalCount > 0) TextButton(onClick = {
-                    vm.setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter(status = "PROVISIONAL")); onHistory()
-                }) { Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_provisional_count,provisionalCount),color = MaterialTheme.colorScheme.tertiary) }
-                if(uncategorizedCount > 0) TextButton(onClick = {
-                    vm.setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter(category = "__UNCATEGORIZED__",status = "ACTIVE")); onHistory()
-                }) { Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_uncategorized_count,uncategorizedCount)) }
-                if(!hidden) {
-                    val previous = previousSpending.values.singleOrNull()
-                    report.totals?.let { current -> if(previous != null && previousSpending.status == CatalogReadStatus.READY) {
-                        Text(tr(R.string.trust_previous_comparison,money(current.expenses),money(previous)))
-                    } }
-                    budgets.values.firstOrNull { it.categoryId.isEmpty() }?.let { budget ->
-                        Text(tr(R.string.trust_budget_remaining,money(budget.remaining)),color = if(budget.remaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-                val today = java.time.LocalDate.now(java.time.ZoneId.of(zone))
-                val due = recurring.values.count { it.enabled && java.time.LocalDate.parse(it.nextDate) <= today.plusDays(3) }
-                if(due > 0) Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.trust_due_soon,due))
-                Text(tr(R.string.trust_capture_scope),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } }
-        }
-        item {
-            OutlinedButton(onClick = onMonthHistory,modifier = Modifier.fillMaxWidth()) {
-                Text(tr(if(range.period == ReportPeriod.MONTH) R.string.history_selected_month else R.string.history_selected_period))
-            }
-        }
-        if(reviewCount > 0) item {
-            Card(onClick = onReview,modifier = Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.notifications_to_review,reviewCount),style = MaterialTheme.typography.titleMedium)
-                    Text(tr(R.string.ui_chon_thu_chi_so_tien_va_muc),style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if(report.error || recentState.status == CatalogReadStatus.ERROR) item {
-            Text(tr(if(report.error) R.string.ui_khong_tinh_uoc_tong_kiem_tra_du else R.string.ui_khong_oc_uoc_lich_su_giao_dich),color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { vm.retryData(); capture.retryReads() }) { Text(tr(R.string.retry_action)) }
-        }
-        if (sources.values.none { it.isNotBlank() } && extendedSources.none { it.enabled }) item {
-            Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.padding(16.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr(R.string.ui_bat_au_ghi_nhan),style = MaterialTheme.typography.titleMedium)
-                        Text(tr(R.string.ui_bat_nguon_thong_bao_tai_chinh),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FilledTonalButton(onClick = onSetup) { Text(tr(R.string.ui_thiet_lap_nguon),style = MaterialTheme.typography.labelMedium) }
-                }
-            }
-        }
-        if (!report.error && !hidden) {
-            item {
-                if(chartState.status == CatalogReadStatus.ERROR) CatalogReadError(vm::retryData)
-                else if(chartState.status == CatalogReadStatus.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else key(range,zone) {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-                        if(maxWidth >= 840.dp && !largeText) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Box(Modifier.weight(1f)) { TrendChart(chartState.values,zone,range.period,false,onChartHistory) }
-                            Box(Modifier.weight(1f)) { TrendChart(chartState.values,zone,range.period,true,onChartHistory) }
-                        } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            TrendChart(chartState.values,zone,range.period,false,onChartHistory)
-                            TrendChart(chartState.values,zone,range.period,true,onChartHistory)
-                        }
-                    }
-                }
-            }
-            item { key(range,zone) { CategoryChart(report.categories,categories,report.totals) } }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(R.string.ui_giao_dich_gan_ay),Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onHistory) { Text(tr(R.string.ui_xem_tat_ca)) }
-            }
-        }
-        items(if(hidden) emptyList() else recent.take(5),key = { it.id }) { t -> TransactionRow(t,categories,zone,extendedSources) { vm.open(t.id) } }
-        if(recent.isEmpty() && recentState.status == CatalogReadStatus.READY) item { EmptyState(tr(R.string.ui_chua_co_giao_dich), tr(R.string.manual_empty_help),tr(R.string.manual_add),onAdd) }
-        item {
-            OutlinedButton(onClick = onExport,enabled = !busy,modifier = Modifier.fillMaxWidth()) { Text(tr(if(range.period == ReportPeriod.MONTH) R.string.ui_xuat_csv_thang_nay else R.string.export_selected_period)) }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
 
 @Composable
-private fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity>,zone: String,extended: List<com.hipeteam.autoledger.source.ExtendedSource>,onClick: () -> Unit) {
+internal fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntity>,zone: String,extended: List<com.hipeteam.autoledger.source.ExtendedSource>,onClick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val separateCards by (context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication).settings.separateCards.collectAsStateWithLifecycle(initialValue = false)
     val hidden by (context.applicationContext as com.hipeteam.autoledger.AutoLedgerApplication).settings.amountsHidden.collectAsStateWithLifecycle(initialValue = true)

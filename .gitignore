@@ -15,6 +15,7 @@
 local.properties
 
 /.gradle-local/
+/.kotlin/
 /.android-local/
 
 /.sdk-local/

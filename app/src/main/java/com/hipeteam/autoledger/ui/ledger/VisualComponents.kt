@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.hipeteam.autoledger.R
 import com.hipeteam.autoledger.i18n.tr
 
-internal enum class LedgerSymbol { HOME, RECEIPT, GRID, PLANNING, SETTINGS, PLUS, EYE, SEARCH, FILTER, LEFT, RIGHT, CLOSE, CHECK, FOOD, BAG, TRANSPORT, HEALTH, WORK, WALLET, BELL, EDIT, DELETE, REFRESH }
+internal enum class LedgerSymbol { HOME, RECEIPT, GRID, PLANNING, SETTINGS, PLUS, EYE, EYE_OFF, SEARCH, FILTER, LEFT, RIGHT, CLOSE, CHECK, FOOD, BAG, TRANSPORT, HEALTH, WORK, WALLET, BELL, EDIT, DELETE, REFRESH }
 
 /** Original vector strokes; decorative icons inherit the accessible label of their control. */
 @Composable
@@ -45,9 +45,10 @@ internal fun LedgerIcon(symbol: LedgerSymbol,modifier: Modifier = Modifier,color
                     repeat(8) { i -> val a = Math.PI*i/4; line(12f+(kotlin.math.cos(a)*7).toFloat(),12f+(kotlin.math.sin(a)*7).toFloat(),12f+(kotlin.math.cos(a)*9).toFloat(),12f+(kotlin.math.sin(a)*9).toFloat()) }
                 }
                 LedgerSymbol.PLUS -> { line(12f,5f,12f,19f); line(5f,12f,19f,12f) }
-                LedgerSymbol.EYE -> {
+                LedgerSymbol.EYE, LedgerSymbol.EYE_OFF -> {
                     drawPath(Path().apply { moveTo(2f,12f); quadraticTo(12f,0f,22f,12f); quadraticTo(12f,24f,2f,12f) },color,style = stroke)
                     drawCircle(color,3f,Offset(12f,12f),style = stroke)
+                    if(symbol == LedgerSymbol.EYE_OFF) line(3f,3f,21f,21f)
                 }
                 LedgerSymbol.SEARCH -> { drawCircle(color,6.5f,Offset(10f,10f),style = stroke); line(15f,15f,21f,21f) }
                 LedgerSymbol.FILTER -> { line(3f,5f,21f,5f); line(6f,12f,18f,12f); line(10f,19f,14f,19f) }

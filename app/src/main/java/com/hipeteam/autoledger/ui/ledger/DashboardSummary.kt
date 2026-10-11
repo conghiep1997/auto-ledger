@@ -19,21 +19,12 @@ import com.hipeteam.autoledger.i18n.tr
 import com.hipeteam.autoledger.transaction.model.AccountingTotals
 
 @Composable
-internal fun DashboardSummary(totals: AccountingTotals?,hidden: Boolean = false,onToggle: (() -> Unit)? = null) {
+internal fun DashboardSummary(totals: AccountingTotals?,hidden: Boolean = false,compact: Boolean = false,onToggle: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.large) {
-            Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF506A9A),Color(0xFF354A73)))).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr(R.string.ui_dong_tien_rong),Modifier.weight(1f),color = Color(0xFFE2EAF8),style = MaterialTheme.typography.labelLarge)
-                    if(onToggle != null) IconButton(onClick = onToggle,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide) }) {
-                        LedgerIcon(LedgerSymbol.EYE,color = Color.White)
-                    }
-                }
-                Text(if(hidden) "••••••" else totals?.let { money(it.net) } ?: "—",color = Color.White,style = MaterialTheme.typography.headlineLarge)
-                Text(tr(R.string.ui_thu_chi_hoan_tien),color = Color(0xFFD4DEF0),style = MaterialTheme.typography.bodySmall)
-            }
+        if(onToggle != null) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = onToggle,modifier = Modifier.semantics {
+                contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide)
+            }) { LedgerIcon(if(hidden) LedgerSymbol.EYE_OFF else LedgerSymbol.EYE) }
         }
         Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
           BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -56,7 +47,7 @@ internal fun DashboardSummary(totals: AccountingTotals?,hidden: Boolean = false,
             }
           }
         }
-        if(!hidden && totals != null && totals.refunds > 0L) Text(
+        if(!compact && !hidden && totals != null && totals.refunds > 0L) Text(
             tr(R.string.summary_refunds,money(totals.refunds),money(Math.subtractExact(totals.expenses,totals.refunds))),
             color = MaterialTheme.colorScheme.onSurfaceVariant,style = MaterialTheme.typography.bodySmall)
     }

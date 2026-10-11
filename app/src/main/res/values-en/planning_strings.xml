@@ -21,7 +21,6 @@
     <string name="planning_expense">Expense</string>
     <string name="planning_income">Income</string>
     <string name="planning_budget_help">Saving the same category replaces its budget. Spending excludes refunds, ignored entries and internal transfers. Overall and category limits are independent.</string>
-    <string name="notification_language_help">Language changes the interface. Generic recognition checks Vietnamese and English; bank-specific templates must match the bank format. Original notifications stay unchanged. Unrecognized content requires your review.</string>
     <string name="learning_confirmed">Transaction recorded and learned template activated.</string>
     <string name="learning_activation_pending">Transaction recorded. Template activation will resume when the app reopens.</string>
 </resources>

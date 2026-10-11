@@ -17,7 +17,6 @@
     <string name="report_previous">‹ Previous</string>
     <string name="report_next">Next ›</string>
     <string name="history_selected_period">View transactions for this period</string>
-    <string name="export_selected_period">Export this period to CSV</string>
     <string name="accounts_title">Sources / accounts</string>
     <string name="accounts_help">Accounts are grouped from recorded transactions. Tap to view their history. Amount changes are cash flow, not account balances.</string>
     <string name="accounts_empty">No recorded accounts yet. You can name a cash source when adding a transaction.</string>

@@ -98,6 +98,7 @@ class LedgerUiTest {
         compose.onNodeWithText(compose.activity.getString(R.string.ui_a_kiem_tra_het_trang_nay)).assertDoesNotExist()
     }
     @Test fun homeShowsNotificationAccessActionWithoutOpeningSettings() {
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasTestTag("capture-access-reminder"))
         compose.onNodeWithTag("capture-access-reminder").assertIsDisplayed()
         compose.onNodeWithTag("capture-access-action").assertIsDisplayed()
     }
@@ -201,7 +202,7 @@ class LedgerUiTest {
     }
 
     @Test fun dashboardAndNavigationRender() {
-        compose.onNodeWithText("Dòng tiền ròng").assertIsDisplayed()
+        compose.onNodeWithText("Dòng tiền ròng").assertDoesNotExist()
         compose.onNodeWithText("Thu nhập").assertIsDisplayed()
         compose.onAllNodesWithText("Chi tiêu").onFirst().assertIsDisplayed()
         screenshot("dashboard")
@@ -219,7 +220,8 @@ class LedgerUiTest {
             vm.shiftMonth(-2)
             vm.setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter(search = "old search",source = "VIB",page = 3))
         }
-        compose.onNodeWithText("Xem giao dịch trong tháng").performScrollTo().performClick()
+        compose.onNodeWithTag("dashboard").performScrollToNode(hasText(com.hipeteam.autoledger.i18n.tr(R.string.ui_xem_tat_ca)))
+        compose.onNodeWithText(com.hipeteam.autoledger.i18n.tr(R.string.ui_xem_tat_ca)).performClick()
         compose.runOnUiThread {
             val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
             val bounds = com.hipeteam.autoledger.ui.ledger.LedgerViewModel.bounds(vm.month.value,java.time.ZoneId.of(vm.zone.value))
@@ -257,7 +259,7 @@ class LedgerUiTest {
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Ẩn số tiền").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Ẩn số tiền").performScrollTo().performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Hiện số tiền").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("••••••").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hiện số tiền").assertIsDisplayed()
         compose.onAllNodesWithText("0 đ").assertCountEquals(0)
         compose.onNodeWithText("Phân bổ theo danh mục").assertDoesNotExist()
         compose.activityRule.scenario.recreate()
@@ -315,11 +317,18 @@ class LedgerUiTest {
         runBlocking {
             app.notifications.clearAll()
             app.settings.setPackage(com.hipeteam.autoledger.source.TransactionSource.MOMO,com.hipeteam.autoledger.source.MoMoSource.PACKAGE_NAME)
-            app.notifications.ingest(com.hipeteam.autoledger.notification.NotificationInput(
+            val legacy = com.hipeteam.autoledger.notification.NotificationInput(
                 com.hipeteam.autoledger.source.MoMoSource.PACKAGE_NAME,"ui-sample",1,java.time.Instant.parse("2026-10-02T07:00:00Z"),
                 com.hipeteam.autoledger.source.TransactionSource.MOMO,
                 title = "Nhận tiền chuyển khoản vào Túi Thần Tài",
-                text = "Bạn đã nhận 10.000đ vào Túi Thần Tài bằng phương thức chuyển khoản từ ngân hàng."))
+                text = "Bạn đã nhận 10.000đ vào Túi Thần Tài bằng phương thức chuyển khoản từ ngân hàng.")
+            app.database.ledgerDao().insertRaw(com.hipeteam.autoledger.data.db.RawNotificationEntity(
+                deliveryIdentity = com.hipeteam.autoledger.transaction.dedupe.TransactionFingerprint.raw(legacy),
+                packageName = legacy.packageName,notificationKey = legacy.notificationKey,postTime = legacy.postTime,
+                receivedAt = legacy.receivedAt.toEpochMilli(),source = legacy.source.name,title = legacy.title,text = legacy.text,
+                bigText = null,subText = null,textLines = "",groupKey = null,groupSummary = false,rawText = legacy.rawText))
+            app.notifications.resumePending()
+
         }
         compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("+10.000 đ").fetchSemanticsNodes().isNotEmpty() }

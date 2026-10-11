@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -25,8 +31,8 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeriod,line: Boolean,onHistory: (TimeBucket,String) -> Unit) {
-    var selected by rememberSaveable { mutableIntStateOf(-1) }
+internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeriod,line: Boolean,compact: Boolean = false,onHistory: (TimeBucket,String) -> Unit) {
+    var selected by rememberSaveable(points.map { it.interval },line) { mutableIntStateOf(-1) }
     val incomeColor = MaterialTheme.colorScheme.secondary
     val expenseColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -37,18 +43,23 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
     val detailFormat = remember(period,locale) { DateTimeFormatter.ofPattern(if(period == ReportPeriod.DAY) "dd MMM yyyy HH:mm" else "dd MMM yyyy",locale) }
     val reportingZone = remember(zone) { ZoneId.of(zone) }
     fun label(point: ChartPoint) = shortFormat.format(Instant.ofEpochMilli(point.interval.start).atZone(reportingZone))
-    Card(Modifier.fillMaxWidth(),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr(if(line) R.string.trend_line_title else R.string.trend_bar_title),style = MaterialTheme.typography.titleMedium)
-            Text(tr(R.string.trend_gross_help),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if(points.isEmpty()) Text(tr(R.string.trend_empty))
-            else if(points.all { it.income == 0L && it.expense == 0L && it.refund == 0L }) Text(tr(R.string.trend_empty))
+            if(!compact) Text(tr(R.string.trend_gross_help),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if(points.isEmpty() || points.all { it.income == 0L && it.expense == 0L && it.refund == 0L }) {
+                EmptyTrendPlot(gridColor)
+                Text(tr(if(points.any { it.refund > 0L }) R.string.trend_refunds_only else if(line && points.any { it.income > 0L }) R.string.trend_no_spending else R.string.trend_empty),style = MaterialTheme.typography.bodySmall)
+            }
             else {
-                Text("${tr(R.string.trend_scale)}: ${money(maximum)}",style = MaterialTheme.typography.labelMedium)
-                if(maximum == 0L) Text(tr(if(line) R.string.trend_no_spending else R.string.trend_refunds_only),style = MaterialTheme.typography.bodySmall)
+                if(maximum > 0L) Text("${tr(R.string.trend_scale)}: ${money(maximum)}",style = MaterialTheme.typography.labelMedium)
+                else {
+                    EmptyTrendPlot(gridColor)
+                    Text(tr(if(points.any { it.refund > 0L }) R.string.trend_refunds_only else R.string.trend_no_spending),style = MaterialTheme.typography.bodySmall)
+                }
                 if(maximum > 0L) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val plotWidth = maxOf(maxWidth,64.dp * maxOf(1f,density.fontScale) * points.size)
+                    val plotWidth = maxOf(maxWidth,(if(compact) 28.dp else 64.dp) * maxOf(1f,density.fontScale) * points.size)
                     val scroll = rememberScrollState()
                     LaunchedEffect(selected,plotWidth,maxWidth) {
                         if(selected >= 0) {
@@ -57,13 +68,13 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                         }
                     }
                     Column(Modifier.horizontalScroll(scroll)) {
-                        Canvas(Modifier.width(plotWidth).height(180.dp).clearAndSetSemantics {}
+                        Canvas(Modifier.width(plotWidth).height(180.dp).testTag("trend-data-plot").clearAndSetSemantics {}
                             .pointerInput(points) { detectTapGestures { offset -> selected = (offset.x/size.width*points.size).toInt().coerceIn(0,points.lastIndex) } }) {
                             val top = 12.dp.toPx(); val bottom = size.height - 10.dp.toPx()
                             val height = bottom-top
                             val step = size.width/points.size
                             fun y(amount: Long) = bottom - (if(maximum > 0) amount.toDouble()/maximum else 0.0).toFloat()*height
-                            repeat(5) { grid -> val at = top+height*grid/4; drawLine(gridColor,Offset(0f,at),Offset(size.width,at),1.dp.toPx()) }
+                            repeat(4) { grid -> val at = top+height*grid/3; drawLine(gridColor.copy(alpha = .45f),Offset(0f,at),Offset(size.width,at),1.dp.toPx()) }
                             if(line) {
                                 val path = Path()
                                 points.forEachIndexed { index,point ->
@@ -75,12 +86,18 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                             } else points.forEachIndexed { index,point ->
                                 val width = step*.28f
                                 val alpha = if(selected < 0 || selected == index) 1f else .35f
-                                drawRect(incomeColor.copy(alpha = alpha),Offset(step*(index+.18f),y(point.income)),androidx.compose.ui.geometry.Size(width,bottom-y(point.income)))
-                                drawRect(expenseColor.copy(alpha = alpha),Offset(step*(index+.54f),y(point.expense)),androidx.compose.ui.geometry.Size(width,bottom-y(point.expense)))
+                                fun bar(color: androidx.compose.ui.graphics.Color,x: Float,amount: Long) {
+                                    val barHeight = bottom-y(amount)
+                                    if(barHeight > 0f) drawRoundRect(color.copy(alpha = alpha),Offset(x,y(amount)),
+                                        androidx.compose.ui.geometry.Size(width,barHeight),CornerRadius(minOf(5.dp.toPx(),width/2,barHeight/2)))
+                                }
+                                bar(incomeColor,step*(index+.18f),point.income)
+                                bar(expenseColor,step*(index+.54f),point.expense)
+
                             }
                         }
-                        Row(Modifier.width(plotWidth)) { points.forEach { point ->
-                            Text(label(point),Modifier.weight(1f),style = MaterialTheme.typography.labelSmall,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Row(Modifier.width(plotWidth)) { points.forEachIndexed { index,point ->
+                            Text(if(!compact || index % 3 == 0 || index == points.lastIndex) label(point) else "",Modifier.weight(1f),style = MaterialTheme.typography.labelSmall,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         } }
                     }
                 }
@@ -88,9 +105,17 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                     Text("● ${tr(R.string.ui_thu_nhap)}",color = incomeColor,style = MaterialTheme.typography.labelMedium)
                     Text("● ${tr(R.string.ui_chi_tieu)}",color = expenseColor,style = MaterialTheme.typography.labelMedium)
                 }
-                Text(tr(R.string.trend_interaction_help),style = MaterialTheme.typography.bodySmall)
+                if(!compact) Text(tr(R.string.trend_interaction_help),style = MaterialTheme.typography.bodySmall)
                 // Buttons provide the same point selection without relying on canvas/color or precise taps.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if(compact) Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selected = if(selected < 0) 0 else (selected-1).coerceAtLeast(0) },enabled = selected != 0,
+                        modifier = Modifier.semantics { contentDescription = tr(R.string.trend_previous_point) }) { LedgerIcon(LedgerSymbol.LEFT) }
+                    Text(current?.let(::label) ?: tr(R.string.chart_select_column),Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick = { selected = (selected+1).coerceAtMost(points.lastIndex) },enabled = selected < points.lastIndex,
+                        modifier = Modifier.semantics { contentDescription = tr(R.string.trend_next_point) }) { LedgerIcon(LedgerSymbol.RIGHT) }
+                } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { selected = if(selected < 0) 0 else (selected-1).coerceAtLeast(0) },enabled = selected != 0) { Text(tr(R.string.trend_previous_point)) }
                     OutlinedButton(onClick = { selected = (selected+1).coerceAtMost(points.lastIndex) },enabled = selected < points.lastIndex) { Text(tr(R.string.trend_next_point)) }
                 }
@@ -100,7 +125,7 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                     Text(if(start == end) start else "$start – $end",style = MaterialTheme.typography.titleSmall)
                     if(!line) Text("${tr(R.string.ui_thu_nhap)}: ${money(point.income)}")
                     Text("${tr(R.string.ui_chi_tieu)}: ${money(point.expense)}")
-                    Text("${tr(R.string.ui_hoan_tien)}: ${money(point.refund)}",style = MaterialTheme.typography.bodySmall)
+                    if(!compact || point.refund > 0L) Text("${tr(R.string.ui_hoan_tien)}: ${money(point.refund)}",style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if(!line) TextButton(onClick = { onHistory(point.interval,"INCOME") }) { Text(tr(R.string.trend_open_income)) }
                         TextButton(onClick = { onHistory(point.interval,"EXPENSE") }) { Text(tr(if(line) R.string.trend_open_history else R.string.trend_open_expense)) }
@@ -110,4 +135,18 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
             }
         }
     }
+}
+
+@Composable
+private fun EmptyTrendPlot(gridColor: androidx.compose.ui.graphics.Color) {
+                Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("trend-empty-plot").clearAndSetSemantics {}) {
+                    val left = 12.dp.toPx()
+                    val bottom = size.height - 12.dp.toPx()
+                    val top = 12.dp.toPx()
+                    repeat(4) { index ->
+                        val y = top + (bottom - top) * index / 3
+                        drawLine(gridColor.copy(alpha = .45f),Offset(left,y),Offset(size.width,y),1.dp.toPx())
+                    }
+                    drawLine(gridColor,Offset(left,top),Offset(left,bottom),1.dp.toPx())
+                }
 }

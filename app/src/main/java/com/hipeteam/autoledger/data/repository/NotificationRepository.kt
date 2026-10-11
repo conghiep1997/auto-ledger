@@ -170,6 +170,10 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         if (incoming.source == com.hipeteam.autoledger.source.TransactionSource.MOMO &&
             !com.hipeteam.autoledger.source.MoMoSource.accepts(incoming.packageName)) return null
         if (!com.hipeteam.autoledger.notification.CapturePolicy.mayStore(incoming)) return null
+        if(extendedSources().any { it.enabled && it.packageName == incoming.packageName &&
+                it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS } &&
+            !com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(incoming)) return null
+        if(!com.hipeteam.autoledger.notification.WalletNotificationPolicy.accepts(incoming,extendedSources())) return null
         val identity = TransactionFingerprint.raw(incoming)
         var duplicate = false
         // This insert intentionally commits independently of parsing: it is the durable queue.
@@ -483,14 +487,48 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             batch.forEach { processRecord(it.id, force = false) }
             kotlinx.coroutines.yield()
         }
+        refreshKnownVibBookings()
         processing.withLock {
             val configuration = extendedSources()
             dao.openOrderNotifications().forEach { raw ->
                 val source = configuration.singleOrNull { it.enabled && it.packageName == raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS }
                     ?: return@forEach
+                if(!com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(raw.input()) &&
+                    dao.linkedTransaction(raw.id) == null &&
+                    dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null) {
+                    dao.updateRaw(raw.copy(reviewState = "DISMISSED",parseStatus = "UNSUPPORTED",reason = "ORDER_NO_MONEY_EVIDENCE"))
+                    return@forEach
+                }
                 reconcileOrderNotification(raw.id,source,configuration)
             }
             mutableOrderDecisionFailed.value = false
+        }
+    }
+
+    /** Upgrade only complete, dated debit evidence previously rejected by an older parser. */
+    private suspend fun refreshKnownVibBookings() {
+        val through = dao.maxRawId() ?: return
+        val bookingRegistry = ParserRegistry(listOf(com.hipeteam.autoledger.parser.vib.VibParser()))
+        for(source in listOf(com.hipeteam.autoledger.source.TransactionSource.VIB,
+                com.hipeteam.autoledger.source.TransactionSource.GENERIC)) {
+            val version = registry.version(source) ?: continue
+            var after = 0L
+            while(true) {
+                val batch = dao.reprocessBatch(after,through,source.name,"UNSUPPORTED",version)
+                if(batch.isEmpty()) break
+                for(candidate in batch) processing.withLock {
+                    val raw = dao.raw(candidate.id) ?: return@withLock
+                    if(raw.reviewState != "OPEN" || raw.parseStatus != "UNSUPPORTED" ||
+                        dao.linkedTransaction(raw.id) != null ||
+                        dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) != null) return@withLock
+                    val booking = bookingRegistry.parse(raw.input().copy(source = com.hipeteam.autoledger.source.TransactionSource.VIB))
+                    if(booking !is ParseResult.Success) return@withLock
+                    val parsed = registry.parse(raw.input(),extendedSources())
+                    if(parsed is ParseResult.Success) process(raw)
+                }
+                after = batch.last().id
+                kotlinx.coroutines.yield()
+            }
         }
     }
 
@@ -531,6 +569,8 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             }
         }
     }
+    suspend fun deleteAllRaw() = cleanupRaw(Long.MAX_VALUE)
+
     suspend fun cleanupRaw(before: Long) {
         // A fixed boundary prevents new captures from extending a user-requested cleanup.
         val through = dao.maxRawId() ?: return

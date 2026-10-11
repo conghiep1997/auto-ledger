@@ -17,7 +17,6 @@
     <string name="report_previous">‹ Trước</string>
     <string name="report_next">Sau ›</string>
     <string name="history_selected_period">Xem giao dịch trong kỳ</string>
-    <string name="export_selected_period">Xuất CSV kỳ này</string>
     <string name="accounts_title">Nguồn tiền / tài khoản</string>
     <string name="accounts_help">Tài khoản được nhóm từ giao dịch đã ghi nhận. Chạm để xem lịch sử. Biến động thu chi là dòng tiền, không phải số dư tài khoản.</string>
     <string name="accounts_empty">Chưa có tài khoản được ghi nhận. Bạn có thể đặt tên nguồn tiền mặt khi thêm giao dịch.</string>

@@ -6,7 +6,6 @@
     <string name="security_title">Bảo vệ ứng dụng</string>
     <string name="security_lock">Khóa khi rời ứng dụng</string>
     <string name="security_screen">Chặn chụp và ghi màn hình</string>
-    <string name="security_help">Mở khóa bằng sinh trắc học hoặc mã khóa thiết bị. Thu nhận thông báo vẫn hoạt động khi ứng dụng bị khóa.</string>
     <string name="security_unlock">Mở khóa AutoLedger</string>
     <string name="security_locked">AutoLedger đã khóa</string>
     <string name="security_auth_failed">Chưa xác thực. Hãy thử lại để mở khóa.</string>

@@ -99,8 +99,8 @@ Verification on 2026-10-02: **68 tests passed**, lint **0 errors/14 dependency u
 
 Artifacts:
 
-- Installable debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
-- Unsigned release APK: `app/build/outputs/apk/release/app-release-unsigned.apk` (requires release signing).
+- Debug APK: `app/build/outputs/apk/debug/AutoLedger-v{versionName}-debug.apk`.
+- Signed release APK: `app/build/outputs/apk/release/AutoLedger-v{versionName}-release.apk` (requires release signing).
 - Review findings/evidence: [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md).
 
 ## Supported format boundaries
