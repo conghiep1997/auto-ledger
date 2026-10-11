@@ -12,6 +12,7 @@ object WalletNotificationPolicy {
     private val completed = Regex("\\b(?:da thanh toan|thanh toan thanh cong|payment successful|paid)\\b")
     private val promotion = Regex("khuyen mai|uu dai|voucher|coupon|discount|offer|giam gia")
     private val rejected = Regex("chua |can thanh toan|khong thanh cong|that bai|unpaid|not paid|not sent|not debited|unsuccessful|cancelled|canceled|failed|pending|yeu cau|request|nhac nho|reminder|hay thanh toan|vui long|hoan tien|refund|nhan tien|nhan tu|received|cashback")
+    private val failedPayment = Regex("chua |can thanh toan|khong thanh cong|that bai|unpaid|not paid|not sent|not debited|unsuccessful|cancelled|canceled|failed|pending")
     fun accepts(input: NotificationInput,sources: List<ExtendedSource>): Boolean {
         val wallet = input.source == TransactionSource.MOMO || sources.any {
             it.enabled && it.packageName == input.packageName && it.accountType == AccountType.WALLET && it.purpose == SourcePurpose.FINANCIAL
@@ -19,7 +20,9 @@ object WalletNotificationPolicy {
         if(!wallet) return true
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return false
         val text = GenericNotificationParser.normalize(input.rawText)
-        return !rejected.containsMatchIn(text) && debit.containsMatchIn(text) &&
-            (!promotion.containsMatchIn(text) || (completed.containsMatchIn(text) && OrderNotificationPolicy.isRelevant(input)))
+        if(failedPayment.containsMatchIn(text)) return false
+        // Preserve completed debit evidence with reward/recipient notes for parsing or review.
+        if(completed.containsMatchIn(text) && OrderNotificationPolicy.isRelevant(input)) return true
+        return !rejected.containsMatchIn(text) && debit.containsMatchIn(text) && !promotion.containsMatchIn(text)
     }
 }

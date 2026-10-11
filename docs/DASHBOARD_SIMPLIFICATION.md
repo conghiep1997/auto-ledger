@@ -44,3 +44,11 @@ Full local run: 305 tests, 304 passed, one SourceDiscoveryLocalUiTest asynchrono
 Android ReportChartsUiTest passed 9/9 on emulator-5554 after installing the rebuilt APKs, including refund history, bucket changes, empty charts, privacy and large amounts (log `app/build/reports/verification/20261011-152246-696697-device-targeted.log`). Final debug APK: `app/build/outputs/distribution/apk/debug/AutoLedger-v1.0.14-debug.apk`, 49,564,172 bytes.
 
 Lint cleanup: removed 28 unused string/plural resources from default, Vietnamese and English variants (84 declarations), after checking production, test and script references. Final lint reports no issues; debug and test APK builds passed. Log: `app/build/reports/verification/20261011-152640-656693-local.log`. No new tests were run for this resource-only cleanup.
+
+## Review fixes: intake, history and compact layout
+
+Wallet intake retains completed payments with reward/recipient/request notes for parser review; explicit failed/cancelled states still reject intake. Dashboard View all now clears period/search/source filters and opens all active transactions, matching the global recent list. Long period labels move above the navigation/privacy row only when measured space is insufficient. Compact bars use 16dp minimum buckets and support long-press dragging to select a day while ordinary swipes scroll; automatic centering pauses during dragging. Added a 31-day October / 1.8x font Android regression checking a single-line label and exact last-day history. Updated the previous period-scoped history test to the new behavior.
+
+Focused local tests: 31/31 passed (wallet policy and LedgerUiTest). Final debug and signed release APK builds passed; lint reports no issues. Android privacy tests now await ready report data before locating lazy-list charts rather than assuming the eye state implies data readiness.
+
+Final Android chart suite: 10/10 passed, including October large-text and privacy/recreation. Log: `app/build/reports/verification/20261011-171359-331490-device-targeted.log`.

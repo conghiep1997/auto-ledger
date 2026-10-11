@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.hipeteam.autoledger.R
 import com.hipeteam.autoledger.i18n.tr
 import com.hipeteam.autoledger.i18n.AppText
@@ -33,6 +35,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeriod,line: Boolean,compact: Boolean = false,onHistory: (TimeBucket,String) -> Unit) {
     var selected by rememberSaveable(points.map { it.interval },line) { mutableIntStateOf(-1) }
+    var dragging by remember { mutableStateOf(false) }
     val incomeColor = MaterialTheme.colorScheme.secondary
     val expenseColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -41,6 +44,8 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
     val locale = AppText.locale()
     val shortFormat = remember(period,locale) { DateTimeFormatter.ofPattern(when(period) { ReportPeriod.DAY -> "HH:mm"; ReportPeriod.YEAR -> "MMM"; else -> "dd/MM" },locale) }
     val detailFormat = remember(period,locale) { DateTimeFormatter.ofPattern(if(period == ReportPeriod.DAY) "dd MMM yyyy HH:mm" else "dd MMM yyyy",locale) }
+    val textMeasurer = rememberTextMeasurer()
+    val axisTextStyle = MaterialTheme.typography.labelSmall
     val reportingZone = remember(zone) { ZoneId.of(zone) }
     fun label(point: ChartPoint) = shortFormat.format(Instant.ofEpochMilli(point.interval.start).atZone(reportingZone))
     Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -59,21 +64,34 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                 }
                 if(maximum > 0L) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val plotWidth = maxOf(maxWidth,(if(compact) 28.dp else 64.dp) * maxOf(1f,density.fontScale) * points.size)
+                    val labelWidth = points.maxOf { point ->
+                        textMeasurer.measure(label(point),style = axisTextStyle,softWrap = false).size.width
+                    }
+                    val labelDp = with(density) { labelWidth.toDp() }
+                    val stepWidth = if(compact) 16.dp * maxOf(1f,density.fontScale)
+                        else maxOf(64.dp * maxOf(1f,density.fontScale),labelDp + 8.dp)
+                    val plotWidth = maxOf(maxWidth,stepWidth * points.size)
                     val scroll = rememberScrollState()
-                    LaunchedEffect(selected,plotWidth,maxWidth) {
-                        if(selected >= 0) {
+                    LaunchedEffect(selected,plotWidth,maxWidth,dragging) {
+                        if(selected >= 0 && !dragging) {
                             val offset = plotWidth/points.size * (selected+.5f) - maxWidth/2
                             scroll.animateScrollTo(with(density) { offset.roundToPx() }.coerceAtLeast(0))
                         }
                     }
                     Column(Modifier.horizontalScroll(scroll)) {
                         Canvas(Modifier.width(plotWidth).height(180.dp).testTag("trend-data-plot").clearAndSetSemantics {}
-                            .pointerInput(points) { detectTapGestures { offset -> selected = (offset.x/size.width*points.size).toInt().coerceIn(0,points.lastIndex) } }) {
+                            .pointerInput(points) { detectTapGestures { offset -> selected = (offset.x/size.width*points.size).toInt().coerceIn(0,points.lastIndex) } }
+                            .pointerInput(points) { detectDragGesturesAfterLongPress(onDragStart = { dragging = true },
+                                onDragEnd = { dragging = false },onDragCancel = { dragging = false }) { change,_ ->
+                                change.consume()
+                                selected = (change.position.x/size.width*points.size).toInt().coerceIn(0,points.lastIndex)
+                            } }) {
                             val top = 12.dp.toPx(); val bottom = size.height - 10.dp.toPx()
                             val height = bottom-top
                             val step = size.width/points.size
                             fun y(amount: Long) = bottom - (if(maximum > 0) amount.toDouble()/maximum else 0.0).toFloat()*height
+                            if(selected >= 0) drawRoundRect(gridColor.copy(alpha = .18f),
+                                Offset(step*selected,top),androidx.compose.ui.geometry.Size(step,height),CornerRadius(6.dp.toPx()))
                             repeat(4) { grid -> val at = top+height*grid/3; drawLine(gridColor.copy(alpha = .45f),Offset(0f,at),Offset(size.width,at),1.dp.toPx()) }
                             if(line) {
                                 val path = Path()
@@ -96,8 +114,21 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
 
                             }
                         }
-                        Row(Modifier.width(plotWidth)) { points.forEachIndexed { index,point ->
-                            Text(if(!compact || index % 3 == 0 || index == points.lastIndex) label(point) else "",Modifier.weight(1f),style = MaterialTheme.typography.labelSmall,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if(compact) {
+                            val labelCount = minOf(points.size,maxOf(2,(plotWidth / (labelDp + 8.dp)).toInt()))
+                            val tickIndices = if(labelCount == 1) listOf(0) else List(labelCount) { tick ->
+                                kotlin.math.round(tick.toDouble()*points.lastIndex/(labelCount-1)).toInt()
+                            }.distinct()
+                            Box(Modifier.width(plotWidth)) {
+                                tickIndices.forEach { index ->
+                                    val x = (plotWidth/points.size*(index+.5f)-labelDp/2).coerceIn(0.dp,(plotWidth-labelDp).coerceAtLeast(0.dp))
+                                    Text(label(points[index]),Modifier.offset(x = x).width(labelDp).testTag("trend-axis-$index"),style = axisTextStyle,
+                                        maxLines = 1,softWrap = false,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                        } else Row(Modifier.width(plotWidth)) { points.forEach { point ->
+                            Text(label(point),Modifier.weight(1f),style = axisTextStyle,maxLines = 1,softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         } }
                     }
                 }

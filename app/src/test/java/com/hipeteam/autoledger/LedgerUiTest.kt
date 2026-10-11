@@ -214,7 +214,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Danh mục & quy tắc").assertIsDisplayed()
         screenshot("categories")
     }
-    @Test fun dashboardHistoryUsesSelectedMonthAndFiltersCanExpand() {
+    @Test fun dashboardHistoryShowsAllRecentTransactionsAndFiltersCanExpand() {
         compose.runOnUiThread {
             val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
             vm.shiftMonth(-2)
@@ -224,11 +224,10 @@ class LedgerUiTest {
         compose.onNodeWithText(com.hipeteam.autoledger.i18n.tr(R.string.ui_xem_tat_ca)).performClick()
         compose.runOnUiThread {
             val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
-            val bounds = com.hipeteam.autoledger.ui.ledger.LedgerViewModel.bounds(vm.month.value,java.time.ZoneId.of(vm.zone.value))
-            Assert.assertEquals(com.hipeteam.autoledger.data.repository.HistoryFilter(start = bounds.first,end = bounds.second,status = "ACTIVE"),vm.filter.value)
+            Assert.assertEquals(com.hipeteam.autoledger.data.repository.HistoryFilter(status = "ACTIVE"),vm.filter.value)
         }
-        compose.onNodeWithText("Bộ lọc (2) ▾").performClick()
-        compose.onNodeWithText("Thu gọn bộ lọc (2) ▴").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Bộ lọc (1) ▾").performClick()
+        compose.onNodeWithText("Thu gọn bộ lọc (1) ▴").assertIsDisplayed().performClick()
         compose.onNodeWithText("Xóa bộ lọc").performClick()
         compose.onNodeWithText("Bộ lọc (0) ▾").assertIsDisplayed()
     }

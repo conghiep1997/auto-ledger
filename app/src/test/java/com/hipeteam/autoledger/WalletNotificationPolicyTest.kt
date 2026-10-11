@@ -32,6 +32,16 @@ class WalletNotificationPolicyTest {
         assertFalse(WalletNotificationPolicy.accepts(input("Paid VND 42000").copy(groupSummary = true),listOf(wallet)))
         assertFalse(WalletNotificationPolicy.accepts(input("Paid VND 42000").copy(title = "OTP 123456"),listOf(wallet)))
     }
+    @Test fun completedDebitSurvivesRewardAndRecipientNotesWithoutAcceptingFailure() {
+        listOf("Payment successful VND 42000; cashback earned VND 1000",
+            "Paid VND 42000; recipient received money", "Paid VND 42000; request reference 123").forEach {
+            assertTrue(it,WalletNotificationPolicy.accepts(input(it),listOf(wallet)))
+        }
+        listOf("Cashback received VND 1000", "Payment successful VND 42000; cancelled",
+            "Not paid VND 42000; cashback offer").forEach {
+            assertFalse(it,WalletNotificationPolicy.accepts(input(it),listOf(wallet)))
+        }
+    }
     @Test fun leavesBanksAndOrderSourcesUnchanged() {
         assertTrue(WalletNotificationPolicy.accepts(input("Received VND 42000"),listOf(wallet.copy(accountType = AccountType.BANK_ACCOUNT))))
         assertTrue(WalletNotificationPolicy.accepts(input("Order total VND 42000"),listOf(wallet.copy(purpose = SourcePurpose.ORDERS))))

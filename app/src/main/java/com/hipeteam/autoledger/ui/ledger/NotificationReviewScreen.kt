@@ -310,7 +310,8 @@ internal fun ManualNotificationDialog(review: NotificationReview,categories: Lis
                     val visible = if(allPurposes) options else options.take(6).let { first ->
                         first + options.filter { it.key == purpose && it !in first }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         visible.forEach { preset ->
                                 val label = categoryLabel(categories.first { it.id == preset.category })
                                 FilterChip(selected = purpose == preset.key,

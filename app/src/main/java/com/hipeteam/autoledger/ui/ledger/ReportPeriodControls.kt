@@ -7,6 +7,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.hipeteam.autoledger.R
@@ -43,19 +45,35 @@ internal fun ReportPeriodControls(vm: LedgerViewModel,range: ReportRange,zone: S
         ReportPeriod.DAY -> start.format(formatter)
         else -> "${start.format(formatter)} – ${end.minusDays(1).format(formatter)}"
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { vm.shiftPeriod(-1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_previous) }) { LedgerIcon(LedgerSymbol.LEFT) }
-        if(compact) Box(Modifier.weight(1f),contentAlignment = Alignment.Center) {
-            TextButton(onClick = { menu = true }) { Text(label + " \u25be",style = MaterialTheme.typography.titleMedium) }
-            DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
-                periods.forEach { (id,title) -> DropdownMenuItem(text = { Text(title) },onClick = { menu = false; selectPeriod(id) }) }
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.titleMedium
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val labelWidth = with(density) { measurer.measure(label + " \u25be",style = labelStyle).size.width.toDp() } + 32.dp
+        val controlWidth = if(onToggleAmounts != null) 144.dp else 96.dp
+        val crowded = compact && labelWidth > maxWidth - controlWidth
+        val dateSelector: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier,contentAlignment = Alignment.Center) {
+                TextButton(onClick = { menu = true }) { Text(label + " \u25be",style = labelStyle,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+                    periods.forEach { (id,title) -> DropdownMenuItem(text = { Text(title) },onClick = { menu = false; selectPeriod(id) }) }
+                }
             }
-        } else Text(label,Modifier.weight(1f),style = MaterialTheme.typography.titleMedium,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        IconButton(onClick = { vm.shiftPeriod(1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_next) }) { LedgerIcon(LedgerSymbol.RIGHT) }
-        if(onToggleAmounts != null) IconButton(onClick = onToggleAmounts,modifier = Modifier.semantics {
-            contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide)
-        }) { LedgerIcon(if(hidden) LedgerSymbol.EYE_OFF else LedgerSymbol.EYE) }
-
+        }
+        Column {
+            if(crowded) dateSelector(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.shiftPeriod(-1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_previous) }) { LedgerIcon(LedgerSymbol.LEFT) }
+                if(compact && !crowded) dateSelector(Modifier.weight(1f))
+                else if(crowded) Spacer(Modifier.weight(1f))
+                else Text(label,Modifier.weight(1f),style = labelStyle,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                IconButton(onClick = { vm.shiftPeriod(1) },modifier = Modifier.semantics { contentDescription = tr(R.string.report_next) }) { LedgerIcon(LedgerSymbol.RIGHT) }
+                if(onToggleAmounts != null) IconButton(onClick = onToggleAmounts,modifier = Modifier.semantics {
+                    contentDescription = tr(if(hidden) R.string.amounts_show else R.string.amounts_hide)
+                }) { LedgerIcon(if(hidden) LedgerSymbol.EYE_OFF else LedgerSymbol.EYE) }
+            }
+        }
     }
 
     if(custom) {

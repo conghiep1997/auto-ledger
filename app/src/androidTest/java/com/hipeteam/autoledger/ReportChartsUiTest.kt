@@ -59,6 +59,27 @@ class ReportChartsUiTest {
         compose.onNodeWithText(money(250000)).performScrollTo().assertIsDisplayed()
         screenshot("overview-donut-large-text")
     }
+    @Test fun compactOctoberWithLargeTextKeepsLabelsOnOneLineAndOpensLastDay() {
+        val buckets = ReportRange(ReportPeriod.MONTH,LocalDate.of(2026,10,7)).buckets(ZoneId.of("Asia/Ho_Chi_Minh"))
+        assertEquals(31,buckets.size)
+        var opened: TimeBucket? = null
+        compose.runOnUiThread { compose.activity.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,1.8f)) {
+                AutoLedgerTheme { Column(Modifier.widthIn(max = 320.dp).fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                    TrendChart(buckets.map { ChartPoint(it,expense = 42000) },"Asia/Ho_Chi_Minh",ReportPeriod.MONTH,false,compact = true) { bucket,_ -> opened = bucket }
+                } }
+            }
+        } }
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithTag("trend-axis-0").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1,layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
+        repeat(31) { compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().performClick() }
+        compose.onNodeWithText(text(R.string.trend_open_expense)).performScrollTo().performClick()
+        assertEquals(buckets.last(),opened)
+        screenshot("october-compact-large-text")
+    }
     @Test fun donutKeepsLongTotalsReadableOutsideRing() {
         val value = 9000000000000000L
         compose.runOnUiThread { compose.activity.setContent {
@@ -205,6 +226,7 @@ class ReportChartsUiTest {
                 compose.onAllNodesWithContentDescription(text(R.string.amounts_hide)).fetchSemanticsNodes().isNotEmpty()
             }
             compose.waitForIdle()
+            waitForDashboardReport()
             compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
             compose.onNodeWithText(text(R.string.trend_bar_title)).performScrollTo().assertIsDisplayed()
             screenshot("dashboard-bars")
@@ -215,12 +237,22 @@ class ReportChartsUiTest {
             screenshot("dashboard-donut")
             compose.onNodeWithText(text(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
             compose.onNodeWithText(text(R.string.ui_tong_quan),useUnmergedTree = true).performClick()
+            waitForDashboardReport()
             compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
             compose.onNodeWithText(text(R.string.trend_bar_title)).assertIsDisplayed()
             compose.activityRule.scenario.recreate()
+            waitForDashboardReport()
             compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))
             compose.onNodeWithText(text(R.string.trend_bar_title)).assertIsDisplayed()
         } finally { kotlinx.coroutines.runBlocking { app.settings.setAmountsHidden(previous) } }
+    }
+    private fun waitForDashboardReport() {
+        lateinit var vm: LedgerViewModel
+        compose.runOnIdle { vm = androidx.lifecycle.ViewModelProvider(compose.activity)[LedgerViewModel::class.java] }
+        compose.waitUntil(10000) {
+            vm.chartReadState.value.status == CatalogReadStatus.READY && vm.report.value.totals != null && !vm.report.value.error
+        }
+        compose.waitForIdle()
     }
     private fun text(id: Int) = compose.activity.getString(id)
     private fun screenshot(name: String) {

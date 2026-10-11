@@ -139,7 +139,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                 }
             }
             when(tab) {
-                0 -> Dashboard(vm,capture,access,openAccess,onHealth = { settingsPage = SettingsPage.HEALTH; tab = 3 },onSourcePicker = { requestSourcePicker = true; tab = 3; settingsPage = SettingsPage.SOURCES; capture.dismissSourceSetup() },onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onMonthHistory = { vm.showMonthHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) })
+                0 -> Dashboard(vm,capture,access,openAccess,onHealth = { settingsPage = SettingsPage.HEALTH; tab = 3 },onSourcePicker = { requestSourcePicker = true; tab = 3; settingsPage = SettingsPage.SOURCES; capture.dismissSourceSetup() },onChartHistory = { bucket,type -> vm.showChartHistory(bucket,type); tab = 1; reviewInbox = false },onAdd = { adding = true },onMonthHistory = { vm.showRecentHistory(); tab = 1 },onReview = { tab = 1; reviewInbox = true; capture.showDismissed(false) })
                 1 -> if(reviewInbox) NotificationReviewScreen(capture,showTitle = false,hasAccess = hasAccess,openAccess = openAccess,onHealth = { reviewInbox = false; tab = 3; settingsPage = SettingsPage.HEALTH }) { reviewInbox = false }
                      else HistoryScreen(vm,capture,onAdd = { adding = true },onReview = { reviewInbox = true; capture.showDismissed(false) },showPrivacyControl = false)
                 2 -> PlanningScreen(vm)

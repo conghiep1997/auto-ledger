@@ -139,6 +139,7 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
     }
     fun dismissMessage() { mutableMessage.value = null }
     fun closeDetail() { mutableDetail.value = null }
+    fun showRecentHistory() { setFilter(HistoryFilter(status = "ACTIVE")) }
     fun showMonthHistory() {
         val (start,end) = range.value.bounds(ZoneId.of(zone.value))
         setFilter(HistoryFilter(start = start,end = end,status = "ACTIVE"))
