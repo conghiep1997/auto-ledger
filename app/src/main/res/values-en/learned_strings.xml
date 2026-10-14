@@ -2,7 +2,7 @@
     <string name="manual_add">Add income / expense</string>
     <string name="manual_save">Save transaction</string>
     <string name="manual_note">Note (optional)</string>
-    <string name="manual_change_time">Note and transaction time</string>
+    <string name="manual_optional_details">Source, note and time (optional)</string>
     <string name="manual_time_error">Invalid date or time in the reporting time zone.</string>
     <string name="manual_source">Manual entry</string>
     <string name="manual_origin">Transaction entered by you</string>

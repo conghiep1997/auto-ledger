@@ -1,13 +1,10 @@
 package com.hipeteam.autoledger.ui.ledger
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
@@ -21,8 +18,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hipeteam.autoledger.R
 import com.hipeteam.autoledger.i18n.tr
-import com.hipeteam.autoledger.i18n.categoryLabel
-import com.hipeteam.autoledger.data.db.*
 
 @Composable
 internal fun ManualEntryFrame(vm: LedgerViewModel,onClose: () -> Unit,onSave: () -> Unit,saveLabel: String,canSave: Boolean,
@@ -67,41 +62,3 @@ internal fun ManualEntryFrame(vm: LedgerViewModel,onClose: () -> Unit,onSave: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ManualCategoryChoice(value: String,categories: List<CategoryEntity>,type: String,enabled: Boolean,onSelect: (String) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val category = categories.find { it.id == value }
-    val label = category?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai)
-    OutlinedButton(onClick = { open = true },enabled = enabled,modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(16.dp),colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        CategoryAvatar(value,incoming = type != "EXPENSE")
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(tr(R.string.ui_danh_muc),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(label,style = MaterialTheme.typography.titleMedium,color = MaterialTheme.colorScheme.onSurface)
-        }
-        LedgerIcon(LedgerSymbol.RIGHT,Modifier.size(18.dp))
-    }
-    if(open) ModalBottomSheet(onDismissRequest = { open = false }) {
-        val ids = DefaultCategories.idsFor(type)
-        val choices = categories.filter { it.enabled && (it.id in ids || !it.isDefault) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Text(tr(R.string.ui_danh_muc),style = MaterialTheme.typography.titleLarge,modifier = Modifier.padding(bottom = 16.dp))
-            LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                item {
-                    TextButton(onClick = { onSelect(""); open = false },modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(tr(R.string.ui_chua_phan_loai)) }
-                }
-                items(choices,key = { it.id }) { c ->
-                    Surface(onClick = { onSelect(c.id); open = false },modifier = Modifier.fillMaxWidth(),color = MaterialTheme.colorScheme.surface) {
-                        Row(Modifier.padding(vertical = 12.dp,horizontal = 8.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CategoryAvatar(c.id,incoming = type != "EXPENSE")
-                            Text(categoryLabel(c),Modifier.weight(1f),style = MaterialTheme.typography.bodyLarge)
-                            if(c.id == value) LedgerIcon(LedgerSymbol.CHECK,color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(24.dp)) }
-            }
-        }
-    }
-}

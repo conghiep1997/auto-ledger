@@ -183,7 +183,7 @@ class ProgressReviewUiTest {
                 dao.insertTransaction(row(Direction.CREDIT,"$fixtureId-credit"))
         }
         rejectFixtureWrites("transfer_links","transactionId",ids.first.toString())
-        compose.onNodeWithText(tr(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(tr(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(tr(R.string.ui_lien_ket_chuyen_noi_bo)))
         compose.onNodeWithText(tr(R.string.ui_lien_ket_chuyen_noi_bo)).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(tr(R.string.transfer_select_out)).fetchSemanticsNodes().isNotEmpty() }
@@ -211,7 +211,7 @@ class ProgressReviewUiTest {
     }
 
     @Test fun historyDatePresetsAndCalendarNeedNoDateTyping() {
-        compose.onNodeWithText(tr(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(tr(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         // The installed app can have persisted account/date filters from earlier flows.
         compose.onNode(hasText(tr(R.string.history_show_filters,0).substringBefore("0"),substring = true) and hasClickAction()).performClick()
         compose.onNodeWithText(tr(R.string.ui_khoang_ngay)).performScrollTo().performClick()

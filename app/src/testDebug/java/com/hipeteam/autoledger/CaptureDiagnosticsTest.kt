@@ -36,7 +36,7 @@ class CaptureDiagnosticsTest {
         try {
             val repo = com.hipeteam.autoledger.data.repository.NotificationRepository(db,
                 extendedSources = { listOf(ExtendedSource("test.bank","Test bank")) })
-            val input = NotificationInput("test.bank","revision",1,Instant.now(),TransactionSource.TPBANK,text = "Unclear")
+            val input = NotificationInput("test.bank","revision",1,Instant.now(),TransactionSource.TPBANK,text = "Unclear +50.000 VND")
             repo.ingest(input)
             val raw = repo.raw.first()
             repo.confirmNotification(raw.single().id,com.hipeteam.autoledger.data.repository.ManualEntry("EXPENSE","DEBIT",50000L,null,"Confirmed"))

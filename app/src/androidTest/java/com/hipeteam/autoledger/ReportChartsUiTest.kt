@@ -75,10 +75,32 @@ class ReportChartsUiTest {
         compose.onNodeWithTag("trend-axis-0").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1,layouts.single().lineCount)
         assertFalse(layouts.single().hasVisualOverflow)
+        val axisNodes = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("axis date") {
+            val tag = androidx.compose.ui.semantics.SemanticsProperties.TestTag
+            it.config.contains(tag) && it.config[tag].startsWith("trend-axis-")
+        }).fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width > 0f }.sortedBy { it.left }
+        axisNodes.zipWithNext().forEach { (left,right) -> assertTrue("Date labels overlap",left.right <= right.left) }
         repeat(31) { compose.onNodeWithContentDescription(text(R.string.trend_next_point)).performScrollTo().performClick() }
         compose.onNodeWithText(text(R.string.trend_open_expense)).performScrollTo().performClick()
         assertEquals(buckets.last(),opened)
         screenshot("october-compact-large-text")
+    }
+    @Test fun donutShowsEveryCategoryWithItsOwnColoredSlice() {
+        val categories = com.hipeteam.autoledger.data.db.DefaultCategories.values.filter { it.id in
+            setOf("FOOD","SHOPPING","TRANSPORT","BILLS","ENTERTAINMENT","FAMILY","HEALTH") }
+        assertEquals(7,categories.size)
+        compose.runOnUiThread { compose.activity.setContent {
+            AutoLedgerTheme { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+                CategoryChart(categories.map { com.hipeteam.autoledger.data.db.CategoryTotal(it.id,"EXPENSE",100000) },
+                    categories,com.hipeteam.autoledger.transaction.model.AccountingTotals(0,700000,0),compact = true)
+            } }
+        } }
+        compose.onNodeWithTag("category-donut").assertIsDisplayed()
+        screenshot("donut-seven-categories")
+        compose.onNodeWithText(text(R.string.chart_show_all)).performScrollTo().performClick()
+        categories.forEach { category ->
+            compose.onNodeWithText(com.hipeteam.autoledger.i18n.categoryLabel(category)).performScrollTo().assertIsDisplayed()
+        }
     }
     @Test fun donutKeepsLongTotalsReadableOutsideRing() {
         val value = 9000000000000000L
@@ -235,7 +257,7 @@ class ReportChartsUiTest {
             compose.onNodeWithTag("dashboard").performScrollToNode(hasTestTag("category-donut"))
             compose.onNodeWithTag("category-donut").assertIsDisplayed()
             screenshot("dashboard-donut")
-            compose.onNodeWithText(text(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+            compose.onNodeWithText(text(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
             compose.onNodeWithText(text(R.string.ui_tong_quan),useUnmergedTree = true).performClick()
             waitForDashboardReport()
             compose.onNodeWithTag("dashboard").performScrollToNode(hasText(text(R.string.trend_bar_title)))

@@ -52,7 +52,7 @@ class CatalogUiTest {
     }
 
     @Test fun historyReadFailureDoesNotMasqueradeAsEmptyAndCanRetry() {
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(tr(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         val connection = app.database.openHelper.writableDatabase
         val schema = runBlocking(Dispatchers.IO) {
             val ddl = connection.query("SELECT sql FROM sqlite_master WHERE name = 'transfer_links'").use {
@@ -183,7 +183,7 @@ class CatalogUiTest {
     }
 
     @Test fun transferSelectionWithNoTransactionsPreventsSavingWithoutTyping() {
-        compose.onNodeWithText(tr(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(tr(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.onNodeWithText(tr(R.string.ui_lien_ket_chuyen_noi_bo)).performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).assertCountEquals(0)
         compose.onNodeWithText(tr(R.string.ui_xac_nhan_so_huu_ca_hai)).assertIsNotEnabled()

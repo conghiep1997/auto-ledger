@@ -132,7 +132,8 @@ private fun notificationSourceName(packageName: String,source: String): String {
     return configured.firstOrNull { it.packageName == packageName }?.label
         ?: installedName ?: if(source == "GENERIC" || source == "UNKNOWN") packageName else sourceLabel(source)
 }
-internal fun reviewExplanation(status: String, reason: String?, summary: Boolean) = when {
+internal fun reviewExplanation(status: String, reason: String?, summary: Boolean): String = when {
+    reason?.startsWith("USER_REOPENED_REVIEW:") == true -> reviewExplanation(status,reason.removePrefix("USER_REOPENED_REVIEW:"),summary)
     reason == "ORDER_REQUIRES_REVIEW" -> tr(R.string.order_source_help)
     summary -> tr(R.string.ui_thong_bao_tong_hop_hay_kiem_tra)
     reason in listOf("GENERIC_UNCLEAR_AMOUNT","CONFLICTING_LEARNED_RULES") -> tr(R.string.review_reason_amount)
@@ -161,7 +162,7 @@ internal fun QuickTypePicker(value: String,options: List<String>,onSelect: (Stri
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun QuickCategoryPicker(value: String,categories: List<CategoryEntity>,compact: Boolean = false,recentIds: List<String> = emptyList(),type: String? = null,onSelect: (String) -> Unit) {
+internal fun QuickCategoryPicker(value: String,categories: List<CategoryEntity>,compact: Boolean = false,recentIds: List<String> = emptyList(),type: String? = null,label: String = tr(R.string.ui_muc_ich_danh_muc),onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val available = remember(categories,recentIds,type) {
         val ids = type?.let(DefaultCategories::idsFor)
@@ -170,7 +171,7 @@ internal fun QuickCategoryPicker(value: String,categories: List<CategoryEntity>,
             .sortedBy { preferred.indexOf(it.id).let { rank -> if(rank < 0) Int.MAX_VALUE else rank } }
     }
     val visible = if(compact && !expanded) available.take(4).let { rows -> rows + available.filter { it.id == value && it !in rows } } else available
-    Text(tr(R.string.ui_muc_ich_danh_muc),style = MaterialTheme.typography.labelLarge)
+    Text(label,style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (listOf("" to tr(R.string.ui_chua_phan_loai)) + visible.map { it.id to categoryLabel(it) }).forEach { (id,label) ->
             FilterChip(selected = value == id,onClick = { onSelect(id) },label = { Text(label,style = MaterialTheme.typography.labelMedium) })

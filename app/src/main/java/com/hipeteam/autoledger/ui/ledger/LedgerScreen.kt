@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -53,6 +54,13 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
     val canCancel by vm.canCancel.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val savedMessage = tr(R.string.ui_a_luu)
+    LaunchedEffect(message) {
+        if(message == savedMessage) {
+            snackbar.showSnackbar(savedMessage,duration = SnackbarDuration.Short)
+            vm.dismissMessage()
+        }
+    }
     val captureMessage by capture.message.collectAsStateWithLifecycle()
     LaunchedEffect(captureMessage) {
         if(captureMessage == tr(R.string.ui_a_cap_nhat)) {
@@ -82,7 +90,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
         else if(tab == 1 && returnToAccounts) { tab = 3; settingsPage = SettingsPage.ACCOUNTS; returnToAccounts = false }
         else { tab = 0; settingsPage = SettingsPage.MAIN; returnToAccounts = false }
     }
-    val tabs = listOf(tr(R.string.ui_tong_quan), tr(R.string.ui_giao_dich_more), tr(R.string.navigation_planning), tr(R.string.ui_cai_at))
+    val tabs = listOf(tr(R.string.ui_tong_quan), tr(R.string.ux_navigation_history), tr(R.string.navigation_planning), tr(R.string.ui_cai_at))
     Scaffold(snackbarHost = { SnackbarHost(snackbar) },bottomBar = {
         Box(Modifier.fillMaxWidth(),contentAlignment = Alignment.Center) {
             Box(Modifier.widthIn(max = 960.dp)) { LedgerBottomBar(tab,tabs,onSelect = {
@@ -131,7 +139,7 @@ internal fun LedgerScreen(vm: LedgerViewModel, capture: IngestionViewModel, hasA
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(canCancel) TextButton(onClick = vm::cancel) { Text(tr(R.string.ui_dung_tac_vu)) }
             }
-            (message ?: captureMessage?.takeUnless { it == tr(R.string.ui_a_cap_nhat) })?.let { text ->
+            (message?.takeUnless { it == savedMessage } ?: captureMessage?.takeUnless { it == tr(R.string.ui_a_cap_nhat) })?.let { text ->
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(com.hipeteam.autoledger.i18n.AppText.localizeMessage(text),Modifier.weight(1f),style = MaterialTheme.typography.bodySmall)
@@ -201,6 +209,11 @@ internal fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntit
     val formatter = remember(zone,datePattern) { DateTimeFormatter.ofPattern(datePattern,com.hipeteam.autoledger.i18n.AppText.locale()).withZone(ZoneId.of(zone)) }
     val category = categories.find { it.id == t.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai)
     val incoming = t.type in listOf("INCOME","REFUND")
+    val amount = if(hidden) "••••••" else (if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount)
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val headingStyle = MaterialTheme.typography.titleMedium
+    val amountColor = if(incoming) MaterialTheme.colorScheme.secondary else if(t.type == "EXPENSE") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
     val displaySource = extended.firstOrNull { t.source == "GENERIC" && it.packageName == com.hipeteam.autoledger.source.ExtendedAccountIdentity.packageName(t.accountIdentifier) }?.let { source ->
         if(separateCards) com.hipeteam.autoledger.source.ExtendedAccountIdentity.cardSuffix(t.accountIdentifier)?.let { "${source.label} • **** $it" } ?: source.label else source.label
     }
@@ -209,10 +222,18 @@ internal fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntit
         Row(Modifier.padding(16.dp),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.Top) {
             CategoryAvatar(t.category,incoming = incoming)
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(category,Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleMedium)
-                    Text(if(hidden) "••••••" else (if(incoming) "+" else if(t.type == "EXPENSE") "−" else "") + money(t.amount),
-                        style = MaterialTheme.typography.titleMedium,color = if(incoming) MaterialTheme.colorScheme.secondary else if(t.type == "EXPENSE") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val requiredWidth = textMeasurer.measure(category,headingStyle,softWrap = false).size.width +
+                        textMeasurer.measure(amount,headingStyle,softWrap = false).size.width + with(density) { 12.dp.roundToPx() }
+                    if(requiredWidth <= with(density) { maxWidth.roundToPx() }) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.CenterVertically) {
+                            Text(category,Modifier.weight(1f),style = headingStyle)
+                            Text(amount,style = headingStyle,color = amountColor,softWrap = false)
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(category,style = headingStyle)
+                        Text(amount,style = headingStyle,color = amountColor)
+                    }
                 }
                 if(!hidden && !t.description.isNullOrBlank()) Text(t.description,style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 2,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -264,8 +285,8 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
             SegmentedOptions(filter.type,listOf("" to tr(R.string.ui_tat_ca),"INCOME" to tr(R.string.ui_thu_nhap),"EXPENSE" to tr(R.string.ui_chi_tieu))) {
                 vm.setFilter(filter.copy(type = it,page = 0))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onReview) { Text(tr(R.string.ui_can_kiem_tra, reviewCount),style = MaterialTheme.typography.labelMedium) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp),verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = onReview) { Text(tr(R.string.ui_can_kiem_tra, reviewCount),style = MaterialTheme.typography.labelMedium,maxLines = 1) }
                 FilterChip(selected = filter.category == "__UNCATEGORIZED__",onClick = {
                     vm.setFilter(filter.copy(category = if(filter.category == "__UNCATEGORIZED__") "" else "__UNCATEGORIZED__",page = 0))
                 },label = { Text(tr(R.string.ui_chua_phan_loai)) })

@@ -4,7 +4,6 @@
     <string name="trend_open_income">Xem khoản thu</string>
     <string name="trend_open_expense">Xem khoản chi</string>
     <string name="trend_open_refund">Xem hoàn tiền</string>
-    <string name="trend_grouped_categories">Danh mục nhỏ được gộp thành phần màu xám. Chọn danh mục để xem riêng trên biểu đồ.</string>
     <string name="trend_line_title">Xu hướng chi tiêu</string>
     <string name="trend_bar_title">Thu và chi theo thời gian</string>
     <string name="trend_gross_help">Chi tiêu trước hoàn tiền. Không tính giao dịch bỏ qua và chuyển nội bộ.</string>

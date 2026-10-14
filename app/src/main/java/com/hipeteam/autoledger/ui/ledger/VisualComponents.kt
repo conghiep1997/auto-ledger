@@ -125,6 +125,7 @@ internal fun LedgerBottomBar(tab: Int,labels: List<String>,onSelect: (Int) -> Un
                                     val index = row*2+column
                                     val color = if(tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     Row(Modifier.weight(1f).heightIn(min = 48.dp).selectable(tab == index,role = Role.Tab,onClick = { onSelect(index) })
+                                        .semantics { contentDescription = if(index == 1) tr(R.string.ui_giao_dich_more) else labels[index] }
                                         .padding(horizontal = 4.dp,vertical = 6.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         LedgerIcon(symbols[index],Modifier.size(20.dp),color = color)
                                         Text(if(index == 1) tr(R.string.ux_navigation_history) else labels[index],Modifier.weight(1f),
@@ -147,9 +148,11 @@ internal fun LedgerBottomBar(tab: Int,labels: List<String>,onSelect: (Int) -> Un
                             val index = if(slot < 2) slot else slot-1
                             val color = if(tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             Column(Modifier.weight(1f).heightIn(min = 60.dp).selectable(tab == index,role = Role.Tab,onClick = { onSelect(index) })
+                                .semantics { contentDescription = if(index == 1) tr(R.string.ui_giao_dich_more) else labels[index] }
                                 .padding(vertical = 8.dp),horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 LedgerIcon(symbols[index],color = color)
-                                Text(labels[index],style = MaterialTheme.typography.labelMedium,color = color,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(labels[index],style = MaterialTheme.typography.labelMedium,color = color,textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                         }
                     }

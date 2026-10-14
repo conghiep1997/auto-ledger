@@ -80,17 +80,21 @@ interface LedgerDao {
     @Query("""SELECT id,packageName,source,postTime,substr(title,1,200) AS title,
         substr(COALESCE(NULLIF(text,''),NULLIF(bigText,''),rawText),1,500) AS preview,
         parseStatus,substr(reason,1,200) AS reason,groupSummary FROM raw_notifications
-        WHERE (:state IS NULL OR (reviewState = :state AND parseStatus != 'PARSED'))
+        WHERE (:state IS NULL OR (reviewState = :state AND parseStatus NOT IN ('PARSED','PENDING')))
         AND (:packageName IS NULL OR (source = 'MOMO' AND packageName = :packageName))
         ORDER BY receivedAt DESC,id DESC LIMIT :limit OFFSET :offset""")
     fun rawPreviews(state: String?,packageName: String?,limit: Int,offset: Int): Flow<List<RawNotificationPreview>>
     @Query("""SELECT r.* FROM raw_notifications r
-        WHERE r.reviewState = :state AND r.parseStatus != 'PARSED'
+        WHERE r.reviewState = :state AND r.parseStatus NOT IN ('PARSED','PENDING')
         ORDER BY r.receivedAt DESC,r.id DESC LIMIT 50 OFFSET :offset""")
     fun reviewNotifications(state: String, offset: Int): Flow<List<RawNotificationEntity>>
-    @Query("""SELECT COUNT(*) FROM raw_notifications r WHERE r.reviewState = 'OPEN' AND r.parseStatus != 'PARSED'
-        """)
+    @Query("""SELECT COUNT(*) FROM raw_notifications r WHERE r.reviewState = 'OPEN'
+        AND r.parseStatus NOT IN ('PARSED','PENDING')""")
     fun reviewCount(): Flow<Int>
+    @Query("""SELECT * FROM raw_notifications WHERE reviewState='OPEN' AND parseStatus IN ('UNSUPPORTED','INVALID','AMBIGUOUS')
+        AND COALESCE(reason,'') NOT LIKE 'USER_REOPENED_REVIEW:%'
+        AND id > :after AND id <= :through ORDER BY id LIMIT 50""")
+    suspend fun openReviewBatch(after: Long,through: Long): List<RawNotificationEntity>
     @Query("SELECT * FROM transactions WHERE entryOrigin = 'MANUAL' AND manualEventIdentity = :identity LIMIT 1")
     suspend fun manualEvent(identity: String): TransactionEntity?
     suspend fun manualLineage(packageName: String, notificationKey: String, postTime: Long): TransactionEntity? =

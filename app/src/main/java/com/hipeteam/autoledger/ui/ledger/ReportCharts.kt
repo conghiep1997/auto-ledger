@@ -40,21 +40,18 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
     val type = if (showingRefunds) "REFUND" else "EXPENSE"
     val rows = groups.filter { it.type == type && it.total > 0L }.sortedByDescending { it.total }
     val denominator = if (showingRefunds) totals?.refunds ?: 0L else totals?.expenses ?: 0L
-    val palette = listOf(Color(0xFFEF9950),Color(0xFFD974A2),Color(0xFF6496D8),Color(0xFF39A991),Color(0xFF9979CE),Color(0xFFD1AD52),Color(0xFF5BADC0))
-    fun sliceColor(category: String?): Color = when(category) {
-        "FOOD", "GROCERIES" -> palette[0]
-        "SHOPPING", "PERSONAL" -> palette[1]
-        "TRANSPORT", "TRAVEL" -> palette[2]
-        "BILLS", "HOUSING" -> palette[3]
-        "ENTERTAINMENT", "EDUCATION" -> palette[4]
-        "FAMILY", "GIFTS" -> palette[5]
-        "HEALTH" -> palette[6]
-        else -> palette[Math.floorMod(category.orEmpty().hashCode(),palette.size)]
+    val palette = listOf(Color(0xFFEF9950),Color(0xFFD974A2),Color(0xFF6496D8),Color(0xFF39A991),
+        Color(0xFF9979CE),Color(0xFFD1AD52),Color(0xFF5BADC0),Color(0xFFC85B78),
+        Color(0xFF83AD52),Color(0xFF7867CC),Color(0xFFDC7852),Color(0xFF3C859D),
+        Color(0xFFB795D4),Color(0xFFE1B13E),Color(0xFF5477AC),Color(0xFFB65D55))
+    val colorKeys = listOf("FOOD","SHOPPING","TRANSPORT","BILLS","ENTERTAINMENT","FAMILY","HEALTH",
+        "PERSONAL","HOUSING","EDUCATION","GIFTS","TRAVEL","OTHER","GROCERIES","__UNCATEGORIZED__","WITHDRAWAL")
+    fun sliceColor(category: String?): Color {
+        val key = category ?: "__UNCATEGORIZED__"
+        val index = colorKeys.indexOf(key)
+        return if(index >= 0) palette[index] else Color.hsv(Math.floorMod(key.hashCode(),360).toFloat(),.58f,.78f)
     }
     val chosen = rows.find { (it.category ?: "__UNCATEGORIZED__") == selected }
-    val visibleSlices = rows.take(5) + listOfNotNull(chosen?.takeIf { it !in rows.take(5) })
-    val otherTotal = rows.filter { it !in visibleSlices }.fold(0L) { sum,row -> Math.addExact(sum,row.total) }
-    val otherColor = MaterialTheme.colorScheme.outline
     val name: (CategoryTotal) -> String = { row -> categories.find { it.id == row.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai) }
     Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,19 +70,16 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
                     val stroke = 22.dp.toPx()
                     val inset = stroke / 2
                     val arcSize = Size(size.width - stroke, size.height - stroke)
-                    drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                    if(rows.isEmpty()) drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
                     var start = -90f
-                    visibleSlices.forEach { row ->
+                    rows.forEach { row ->
                         val sweep = if (denominator > 0L) (row.total.toDouble() / denominator.toDouble() * 360).toFloat() else 0f
-                        val active = chosen == null || chosen == row
-                        drawArc(sliceColor(row.category).copy(alpha = if (active) 1f else .25f), start + if(rows.size > 1) minOf(2.5f,sweep / 4f) else 0f,
-                            (sweep - if(rows.size > 1) minOf(5f,sweep / 2f) else 0f).coerceAtLeast(0f), false, Offset(inset, inset), arcSize, style = Stroke(if (chosen == row) stroke + 4.dp.toPx() else stroke))
+                        val gap = if(rows.size > 1) minOf(1f,sweep / 4f) else 0f
+                        drawArc(sliceColor(row.category),start + gap/2,(sweep-gap).coerceAtLeast(0f),
+                            false,Offset(inset,inset),arcSize,style = Stroke(if(chosen == row) stroke + 4.dp.toPx() else stroke))
                         start += sweep
                     }
-                    if(otherTotal > 0 && denominator > 0) {
-                        val sweep = (otherTotal.toDouble()/denominator.toDouble()*360).toFloat()
-                        drawArc(otherColor.copy(alpha = if(chosen == null) 1f else .25f),start,(sweep-minOf(2f,sweep/2f)).coerceAtLeast(0f),false,Offset(inset,inset),arcSize,style = Stroke(stroke))
-                    }
+
                 }
                 Column(Modifier.width(140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(chosen?.let(name) ?: if (showingRefunds) tr(R.string.ui_tong_hoan_tien) else tr(R.string.ui_tong_chi_tieu),
@@ -113,7 +107,7 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .semantics { this.selected = chosen == row }) {
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.size(12.dp).background(if(row in visibleSlices) sliceColor(row.category) else otherColor, CircleShape))
+                            Box(Modifier.size(12.dp).background(sliceColor(row.category), CircleShape))
                             val largeText = LocalDensity.current.fontScale > 1.3f
                             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
@@ -129,7 +123,6 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
                         }
                     }
                 }
-                if(otherTotal > 0) Text(tr(R.string.trend_grouped_categories),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (rows.size > (if(compact) 3 else 6)) TextButton(onClick = { expanded = !expanded }) {
                     Text(tr(if(expanded) R.string.chart_show_less else R.string.chart_show_all))
                 }

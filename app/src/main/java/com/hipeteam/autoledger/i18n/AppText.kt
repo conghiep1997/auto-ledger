@@ -48,6 +48,7 @@ fun tr(@StringRes id: Int,vararg args: Any?): String = AppText.text(id,*args)
 fun categoryLabel(category: CategoryEntity): String {
     if(!category.isDefault) return category.name
     val id = when(category.id) {
+        "WITHDRAWAL" -> R.string.category_withdrawal
         "FOOD" -> R.string.category_food
         "SHOPPING" -> R.string.category_shopping
         "TRANSPORT" -> R.string.category_transport

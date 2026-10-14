@@ -71,6 +71,7 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                     val stepWidth = if(compact) 16.dp * maxOf(1f,density.fontScale)
                         else maxOf(64.dp * maxOf(1f,density.fontScale),labelDp + 8.dp)
                     val plotWidth = maxOf(maxWidth,stepWidth * points.size)
+                    val viewportPx = with(density) { maxWidth.roundToPx() }
                     val scroll = rememberScrollState()
                     LaunchedEffect(selected,plotWidth,maxWidth,dragging) {
                         if(selected >= 0 && !dragging) {
@@ -115,15 +116,30 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                             }
                         }
                         if(compact) {
-                            val labelCount = minOf(points.size,maxOf(2,(plotWidth / (labelDp + 8.dp)).toInt()))
-                            val tickIndices = if(labelCount == 1) listOf(0) else List(labelCount) { tick ->
-                                kotlin.math.round(tick.toDouble()*points.lastIndex/(labelCount-1)).toInt()
-                            }.distinct()
+                            fun tickX(index: Int) = (plotWidth/points.size*(index+.5f)-labelDp/2)
+                                .coerceIn(0.dp,(plotWidth-labelDp).coerceAtLeast(0.dp))
+                            val tickIndices = mutableListOf(0)
+                            var rightEdge = tickX(0)+labelDp
+                            val lastLeft = tickX(points.lastIndex)
+                            for(index in 1 until points.lastIndex) {
+                                val left = tickX(index)
+                                if(left >= rightEdge+8.dp && left+labelDp+8.dp <= lastLeft) {
+                                    tickIndices.add(index)
+                                    rightEdge = left+labelDp
+                                }
+                            }
+                            if(points.size > 1 && lastLeft >= rightEdge+8.dp) tickIndices.add(points.lastIndex)
                             Box(Modifier.width(plotWidth)) {
                                 tickIndices.forEach { index ->
-                                    val x = (plotWidth/points.size*(index+.5f)-labelDp/2).coerceIn(0.dp,(plotWidth-labelDp).coerceAtLeast(0.dp))
-                                    Text(label(points[index]),Modifier.offset(x = x).width(labelDp).testTag("trend-axis-$index"),style = axisTextStyle,
-                                        maxLines = 1,softWrap = false,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    val x = tickX(index)
+                                    val leftPx = with(density) { x.roundToPx() }
+                                    val fullyVisible by remember(scroll,leftPx,labelWidth,viewportPx) {
+                                        derivedStateOf { leftPx >= scroll.value && leftPx+labelWidth <= scroll.value+viewportPx }
+                                    }
+                                    if(fullyVisible) {
+                                        Text(label(points[index]),Modifier.offset(x = x).width(labelDp).testTag("trend-axis-$index"),style = axisTextStyle,
+                                            maxLines = 1,softWrap = false,textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
                                 }
                             }
                         } else Row(Modifier.width(plotWidth)) { points.forEach { point ->

@@ -52,3 +52,15 @@ Wallet intake retains completed payments with reward/recipient/request notes for
 Focused local tests: 31/31 passed (wallet policy and LedgerUiTest). Final debug and signed release APK builds passed; lint reports no issues. Android privacy tests now await ready report data before locating lazy-list charts rather than assuming the eye state implies data readiness.
 
 Final Android chart suite: 10/10 passed, including October large-text and privacy/recreation. Log: `app/build/reports/verification/20261011-171359-331490-device-targeted.log`.
+
+## Separate donut categories and non-overlapping date ticks
+
+Donut plots all positive categories independently with distinct built-in colors. Removed the gray aggregate for categories beyond the top five, the gray track behind populated slices, and selection dimming. Only empty charts keep a neutral track. Legend colors match every slice; the selection uses stroke thickness. Compact axis ticks now use measured bounding intervals with an 8dp gap and reserve space for the last date; partly clipped labels are hidden at viewport edges. Visibility uses derived state to avoid per-pixel recomposition.
+
+Android chart suite passed 11/11 before the derived-state performance cleanup, including a seven-category donut screenshot and 31-day large-text label overlap checks. Images pulled from the emulator and inspected.
+
+Final builds passed for debug/release and test APK, lint no issues. Both focused Android regressions passed again after derived-state cleanup (log `app/build/reports/verification/20261011-195746-265694-device-targeted.log`); release signature verified.
+
+## Withdrawal category
+
+Added default WITHDRAWAL category and localized Cash withdrawal/Rut tien labels, exposed within expense purpose options and category selectors. Startup inserts missing defaults without overwriting existing category configuration. Donut uses a dedicated color. This adds classification only; automatic notification parsing and transfer ownership logic are unchanged.

@@ -19,8 +19,17 @@ object WalletNotificationPolicy {
         }
         if(!wallet) return true
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return false
+        val learnedDebit = sources.filter { it.enabled && it.packageName == input.packageName &&
+            it.accountType == AccountType.WALLET && it.purpose == SourcePurpose.FINANCIAL && it.rules.isNotEmpty() }
+            .any { source ->
+                val parsed = GenericNotificationParser.parse(input,source)
+                parsed is com.hipeteam.autoledger.parser.ParseResult.Success &&
+                    parsed.transaction.direction == com.hipeteam.autoledger.transaction.model.Direction.DEBIT
+            }
+        if(!MonetaryEvidence.hasAmount(input) && !learnedDebit) return false
         val text = GenericNotificationParser.normalize(input.rawText)
         if(failedPayment.containsMatchIn(text)) return false
+        if(learnedDebit) return true
         // Preserve completed debit evidence with reward/recipient notes for parsing or review.
         if(completed.containsMatchIn(text) && OrderNotificationPolicy.isRelevant(input)) return true
         return !rejected.containsMatchIn(text) && debit.containsMatchIn(text) && !promotion.containsMatchIn(text)

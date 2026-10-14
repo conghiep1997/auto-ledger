@@ -36,6 +36,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     companion object {
         const val RECENT_TRANSACTION_LIMIT = 200
         private const val MAX_AUTO_ATTEMPTS = 3
+        private const val USER_REOPENED_REVIEW = "USER_REOPENED_REVIEW:"
         private const val ORDER_MATCH_WINDOW_MS = 15_000L
         private const val ORDER_LATE_MATCH_WINDOW_MS = 5 * 60_000L
     }
@@ -145,7 +146,9 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         db.withTransaction {
             val raw = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa." }
             require(dao.linkedTransaction(id) == null && raw.parseStatus != "PARSED" && raw.reviewState != "CONFIRMED") { "Thông báo đã có giao dịch." }
-            dao.updateRaw(raw.copy(reviewState = if(dismissed) "DISMISSED" else "OPEN"))
+            val reason = if(!dismissed && raw.reason?.startsWith(USER_REOPENED_REVIEW) != true)
+                USER_REOPENED_REVIEW + raw.reason.orEmpty() else raw.reason
+            dao.updateRaw(raw.copy(reviewState = if(dismissed) "DISMISSED" else "OPEN",reason = reason))
         }
     }
 
@@ -170,10 +173,15 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         if (incoming.source == com.hipeteam.autoledger.source.TransactionSource.MOMO &&
             !com.hipeteam.autoledger.source.MoMoSource.accepts(incoming.packageName)) return null
         if (!com.hipeteam.autoledger.notification.CapturePolicy.mayStore(incoming)) return null
-        if(extendedSources().any { it.enabled && it.packageName == incoming.packageName &&
-                it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS } &&
-            !com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(incoming)) return null
-        if(!com.hipeteam.autoledger.notification.WalletNotificationPolicy.accepts(incoming,extendedSources())) return null
+        val configuration = extendedSources()
+        val orderSource = configuration.any { it.enabled && it.packageName == incoming.packageName &&
+            it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS }
+        if(orderSource && !com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(incoming)) return null
+        if(!com.hipeteam.autoledger.notification.WalletNotificationPolicy.accepts(incoming,configuration)) return null
+        // A changed notification revision linked to a manual booking still needs its
+        // lineage review even when the new revision body omits the original amount.
+        val processable = hasProcessingEvidence(incoming,configuration) ||
+            dao.manualLineage(incoming.packageName,incoming.notificationKey,incoming.postTime) != null
         val identity = TransactionFingerprint.raw(incoming)
         var duplicate = false
         // This insert intentionally commits independently of parsing: it is the durable queue.
@@ -191,7 +199,10 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 notificationKey = input.notificationKey, postTime = input.postTime, receivedAt = input.receivedAt.toEpochMilli(),
                 source = input.source.name, title = input.title, text = input.text, bigText = input.bigText,
                 subText = input.subText, textLines = input.textLines.joinToString("\n"), groupKey = input.groupKey,
-                groupSummary = input.groupSummary, rawText = input.rawText))
+                groupSummary = input.groupSummary, rawText = input.rawText,
+                parseStatus = if(processable) "PENDING" else "UNSUPPORTED",
+                reason = if(processable) null else "NO_MONETARY_EVIDENCE",
+                reviewState = if(processable) "OPEN" else "DISMISSED"))
             if (inserted == -1L) dao.rawIdByIdentity(identity) ?: return null else inserted
         }
         CaptureDiagnostics.record(if(duplicate) DiagnosticEvent.CAPTURE_DUPLICATE else DiagnosticEvent.CAPTURE_STORED,
@@ -212,7 +223,31 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             return@withLock
         }
         val eligible = current.parseStatus in setOf("PENDING", "RETRYABLE_ERROR") && current.attempts < MAX_AUTO_ATTEMPTS
-        if (force || eligible) process(current)
+        if (force || eligible) {
+            val configuration = extendedSources()
+            val explicitlyReopened = current.reason?.startsWith(USER_REOPENED_REVIEW) == true
+            val hasManualLineage = dao.manualLineage(current.packageName,current.notificationKey,current.postTime) != null
+            val hasExistingTransaction = dao.linkedTransaction(current.id) != null
+            if(!explicitlyReopened && !hasManualLineage && !hasExistingTransaction &&
+                !hasProcessingEvidence(current.input(),configuration)) {
+                dao.updateRaw(current.copy(parseStatus = "UNSUPPORTED",reason = "NO_MONETARY_EVIDENCE",reviewState = "DISMISSED",
+                    attemptedAt = Instant.now().toEpochMilli(),attempts = current.attempts + 1))
+                return@withLock
+            }
+            process(current)
+        }
+    }
+
+    /** Parsing is reserved for monetary evidence or an exact enabled financial template. */
+    private fun hasProcessingEvidence(
+        input: NotificationInput,
+        configuration: List<com.hipeteam.autoledger.source.ExtendedSource>,
+    ): Boolean {
+        if(com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(input)) return true
+        return configuration.asSequence().filter {
+            it.enabled && it.packageName == input.packageName &&
+                it.purpose == com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL && it.rules.isNotEmpty()
+        }.any { source -> GenericNotificationParser.parse(input,source) is ParseResult.Success }
     }
 
     private suspend fun process(raw: RawNotificationEntity) {
@@ -264,7 +299,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 }
                 is ParseResult.Failure -> { status = result.status.name; reason = result.reason }
             }
+            val userReopened = raw.reason?.startsWith(USER_REOPENED_REVIEW) == true
+            if(userReopened && result is ParseResult.Failure) reason = USER_REOPENED_REVIEW + reason.orEmpty()
+            val needsReview = userReopened || result is ParseResult.Success || status == "RETRYABLE_ERROR" || dao.linkedTransaction(raw.id) != null ||
+                com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(input)
             val updated = raw.copy(parseStatus = status, reason = reason, parserVersion = attempt.parserVersion,
+                reviewState = if(needsReview) raw.reviewState else "DISMISSED",
                 attemptedAt = Instant.now().toEpochMilli(), attempts = raw.attempts + 1)
             dao.updateRaw(updated)
             committed = updated
@@ -488,12 +528,14 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             kotlinx.coroutines.yield()
         }
         refreshKnownVibBookings()
+        dismissNonMonetaryReviews()
         processing.withLock {
             val configuration = extendedSources()
             dao.openOrderNotifications().forEach { raw ->
                 val source = configuration.singleOrNull { it.enabled && it.packageName == raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS }
                     ?: return@forEach
-                if(!com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(raw.input()) &&
+                if(raw.reason?.startsWith(USER_REOPENED_REVIEW) != true &&
+                    !com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(raw.input()) &&
                     dao.linkedTransaction(raw.id) == null &&
                     dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null) {
                     dao.updateRaw(raw.copy(reviewState = "DISMISSED",parseStatus = "UNSUPPORTED",reason = "ORDER_NO_MONEY_EVIDENCE"))
@@ -502,6 +544,25 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 reconcileOrderNotification(raw.id,source,configuration)
             }
             mutableOrderDecisionFailed.value = false
+        }
+    }
+
+    /** Remove historical noise from review while retaining raw evidence and user decisions. */
+    private suspend fun dismissNonMonetaryReviews() = processing.withLock {
+        val through = dao.maxRawId() ?: return@withLock
+        var after = 0L
+        while(true) {
+            val batch = dao.openReviewBatch(after,through)
+            if(batch.isEmpty()) break
+            db.withTransaction {
+                batch.filter { !com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(it.input()) }
+                    .forEach { raw ->
+                        if(dao.linkedTransaction(raw.id) == null && dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null)
+                            dao.updateRaw(raw.copy(reviewState = "DISMISSED"))
+                    }
+            }
+            after = batch.last().id
+            kotlinx.coroutines.yield()
         }
     }
 

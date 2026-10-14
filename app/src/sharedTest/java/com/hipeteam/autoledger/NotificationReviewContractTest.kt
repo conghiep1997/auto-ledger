@@ -18,6 +18,74 @@ import java.time.Instant
 
 abstract class NotificationReviewContractTest {
     protected abstract fun context(): Context
+    @Test fun reopenedNonMonetaryReviewSurvivesRecoveryRecreationAndReprocessing() = runBlocking {
+        repo.ingest(sample("reopened-noise").copy(text = "Payment successful"))
+        val raw = repo.raw.first().single()
+        assertEquals("DISMISSED",raw.reviewState)
+        repo.dismissNotification(raw.id,false)
+        val recreated = NotificationRepository(db)
+        recreated.resumePending()
+        recreated.reprocess()
+        recreated.resumePending()
+        val reopened = requireNotNull(db.ledgerDao().raw(raw.id))
+        assertEquals("OPEN",reopened.reviewState)
+        assertEquals("USER_REOPENED_REVIEW:" + raw.reason,reopened.reason)
+        assertEquals(1,recreated.reviewCount.first())
+        assertTrue(recreated.transactions.first().isEmpty())
+    }
+    @Test fun historicalCleanupExcludesPendingAndRetryableRows() = runBlocking {
+        val dao = db.ledgerDao()
+        val ids = listOf("PENDING","RETRYABLE_ERROR","UNSUPPORTED","INVALID","AMBIGUOUS").mapIndexed { index,status ->
+            val id = requireNotNull(repo.capture(sample("state-$index").copy(text = "Payment successful")))
+            dao.updateRaw(requireNotNull(dao.raw(id)).copy(parseStatus = status))
+            id
+        }
+        assertEquals(ids.drop(2),dao.openReviewBatch(0,ids.last()).map { it.id })
+    }
+    @Test fun learnedWalletDebitIsCapturedAndBookedWithoutCurrencyOrSign() = runBlocking {
+        val source = com.hipeteam.autoledger.source.ExtendedSource("test.wallet","Wallet",accountType = AccountType.WALLET,
+            rules = listOf(GenericNotificationParser.learn("Paid 50000","50000",TransactionType.EXPENSE)))
+        val configured = NotificationRepository(db,extendedSources = { listOf(source) })
+        configured.ingest(sample("learned-wallet").copy(packageName = source.packageName,source = TransactionSource.GENERIC,title = null,text = "Paid 60000"))
+        assertEquals("PARSED",configured.raw.first().single().parseStatus)
+        assertEquals(60000L,configured.transactions.first().single().amount)
+        assertEquals(0,configured.reviewCount.first())
+    }
+    @Test fun historicalNoiseCleanupCrossesPagesAndPreservesDecisions() = runBlocking {
+        val dao = db.ledgerDao()
+        for(index in 0..54) {
+            val id = requireNotNull(repo.capture(sample("old-noise-$index").copy(text = "Payment successful")))
+            val raw = requireNotNull(dao.raw(id))
+            dao.updateRaw(raw.copy(parseStatus = "UNSUPPORTED"))
+        }
+        repo.ingest(sample("already-confirmed"))
+        val confirmed = repo.reviewNotifications(false,0).first().first { it.notificationKey == "already-confirmed" }
+        repo.confirmNotification(confirmed.id,entry())
+        repo.resumePending()
+        assertEquals(0,repo.reviewCount.first())
+        assertEquals(55,repo.raw.first().count { it.reviewState == "DISMISSED" })
+        assertEquals("CONFIRMED",dao.raw(confirmed.id)?.reviewState)
+        assertEquals(1,repo.transactions.first().size)
+    }
+    @Test fun nonMonetaryMessagesLeaveReviewButSignedAndUnclearAmountsRemain() = runBlocking {
+        val ids = listOf("Payment successful", "Reference 123456", "Giao dich +50.000", "Giao dich 50.000 VND").mapIndexed { index,text ->
+            requireNotNull(repo.capture(sample("money-evidence-$index").copy(text = text)))
+        }
+        // Includes historical failures, which recovery must remove from the open queue.
+        val historical = requireNotNull(db.ledgerDao().raw(ids.first()))
+        db.ledgerDao().updateRaw(historical.copy(parseStatus = "UNSUPPORTED"))
+        repo.resumePending()
+        assertEquals("DISMISSED",db.ledgerDao().raw(ids[0])?.reviewState)
+        assertEquals("DISMISSED",db.ledgerDao().raw(ids[1])?.reviewState)
+        assertEquals("OPEN",db.ledgerDao().raw(ids[2])?.reviewState)
+        assertEquals("OPEN",db.ledgerDao().raw(ids[3])?.reviewState)
+        assertEquals(2,repo.reviewCount.first())
+        assertEquals(ids.drop(2).toSet(),repo.reviewPreviews(false,0).first().map { it.id }.toSet())
+        assertEquals(ids.drop(2).toSet(),repo.reviewNotifications(false,0).first().map { it.id }.toSet())
+        repo.resumePending()
+        assertEquals(2,repo.reviewCount.first())
+        assertEquals(4,repo.raw.first().size)
+    }
     @Test fun recoveryRecognizesOldMyVibDebitsWithoutChangingUnclearCreditsOrUserDecisions() = runBlocking {
         val source = com.hipeteam.autoledger.source.ExtendedSource("test.myvib","MyVIB")
         val configured = NotificationRepository(db,extendedSources = { listOf(source) })
@@ -528,7 +596,7 @@ abstract class NotificationReviewContractTest {
     private lateinit var repo: NotificationRepository
     private val now = Instant.now()
     private fun sample(key: String = "unclear") = NotificationInput("test.bank",key,1L,now,TransactionSource.TPBANK,
-        title = "Thông báo thử nghiệm",text = "Nội dung thử nghiệm chưa đủ thông tin để ghi nhận.")
+        title = "Thông báo thử nghiệm",text = "Nội dung thử nghiệm chưa đủ thông tin để ghi nhận. +50.000 VND")
     private fun entry() = ManualEntry("EXPENSE","DEBIT",50000L,"FOOD","Ăn trưa")
     private fun futureParser() = ParserRegistry(listOf(object : TransactionParser {
         override val source = TransactionSource.TPBANK

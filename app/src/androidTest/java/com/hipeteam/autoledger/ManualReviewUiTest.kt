@@ -51,7 +51,7 @@ class ManualReviewUiTest {
             app.notifications.reviewCount.first()
         }
         val category = runBlocking { app.database.ledgerDao().observeCategories().first().first { it.enabled && it.id == "FOOD" } }
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Cần kiểm tra ($count)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cần kiểm tra ($count)").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
@@ -104,7 +104,7 @@ class ManualReviewUiTest {
             rawId = requireNotNull(app.database.ledgerDao().rawByIdentity(TransactionFingerprint.raw(fixture))).id
             app.notifications.reviewCount.first()
         }
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Cần kiểm tra ($count)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cần kiểm tra ($count)").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
@@ -134,7 +134,7 @@ class ManualReviewUiTest {
             rawId = requireNotNull(app.database.ledgerDao().rawByIdentity(TransactionFingerprint.raw(fixture))).id
             app.notifications.reviewCount.first()
         }
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Cần kiểm tra ($count)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cần kiểm tra ($count)").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }

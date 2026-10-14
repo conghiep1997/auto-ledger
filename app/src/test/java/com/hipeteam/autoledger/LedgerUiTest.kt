@@ -38,10 +38,23 @@ class LedgerUiTest {
             settings.setAmountsHidden(false)
         }
     }
+    @Test fun savedMessageDisappearsWithoutManualDismissal() {
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+        val saved = compose.activity.getString(R.string.ui_a_luu)
+        compose.runOnUiThread { vm.category(null,"Auto dismiss sample") }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            compose.onAllNodesWithText(saved).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            vm.message.value == null && compose.onAllNodesWithText(saved).fetchSemanticsNodes().isEmpty()
+        }
+    }
     @Test fun hiddenAmountsProtectHistoryAndReviewPreviewsAndCanBeRevealed() {
         val app = compose.activity.application as AutoLedgerApplication
         val title = "Balance 987654321"
-        val preview = "Unsupported payment 543210 balance 987654321"
+        val preview = "Unsupported payment +543210 balance 987654321"
         runBlocking {
             app.database.ledgerDao().seedCategories(DefaultCategories.values)
             app.ledger.createManual(java.util.UUID.randomUUID().toString(),com.hipeteam.autoledger.data.repository.ManualEntry("EXPENSE","DEBIT",543210,"OTHER",preview))
@@ -53,7 +66,7 @@ class LedgerUiTest {
             androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
                 .setFilter(com.hipeteam.autoledger.data.repository.HistoryFilter())
         }
-        compose.onNodeWithText(compose.activity.getString(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(10000) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
             androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
@@ -85,7 +98,7 @@ class LedgerUiTest {
         val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
         val original = com.hipeteam.autoledger.data.repository.HistoryFilter(source = "VIB",search = "keep search",account = "test account",start = 1,end = 100000,type = "EXPENSE",status = "IGNORED",page = 2)
         compose.runOnUiThread { vm.setFilter(original) }
-        compose.onNodeWithText(compose.activity.getString(R.string.ui_giao_dich_more),useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.ui_chua_phan_loai)).performClick()
         Assert.assertEquals(original.copy(category = "__UNCATEGORIZED__",page = 0),vm.filter.value)
         compose.onNodeWithText(compose.activity.getString(R.string.ui_chua_phan_loai)).performClick()
@@ -206,7 +219,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Thu nhập").assertIsDisplayed()
         compose.onAllNodesWithText("Chi tiêu").onFirst().assertIsDisplayed()
         screenshot("dashboard")
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.onNodeWithText("Lịch sử giao dịch").assertIsDisplayed()
         screenshot("history")
         compose.onNodeWithText("Cài đặt",useUnmergedTree = true).performClick()
@@ -237,7 +250,7 @@ class LedgerUiTest {
         compose.onNodeWithContentDescription("Thêm thu chi").performClick()
         compose.onNodeWithText("Lưu giao dịch").assertIsNotEnabled()
         compose.onNodeWithText("Số tiền nhập tay (VND)").performTextInput("25000")
-        compose.onNodeWithText(compose.activity.getString(com.hipeteam.autoledger.R.string.manual_change_time)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(com.hipeteam.autoledger.R.string.manual_optional_details)).performScrollTo().performClick()
         compose.onNodeWithText("Ghi chú (không bắt buộc)").performScrollTo().performTextInput("Cash test")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Cash test").assertExists()
@@ -329,7 +342,7 @@ class LedgerUiTest {
             app.notifications.resumePending()
 
         }
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("+10.000 đ").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("+10.000 đ").assertIsDisplayed()
         screenshot("history-with-sample")
@@ -349,14 +362,14 @@ class LedgerUiTest {
             Assert.assertEquals("Edited sample",rows.single().description)
         }
     }
-    private fun unclearNotification(text: String = "Thanh toán cho CỬA HÀNG MẪU"): com.hipeteam.autoledger.notification.NotificationInput {
+    private fun unclearNotification(text: String = "Thanh toán 50,00 VND cho CỬA HÀNG MẪU"): com.hipeteam.autoledger.notification.NotificationInput {
         val app = compose.activity.application as AutoLedgerApplication
         val sample = com.hipeteam.autoledger.notification.NotificationInput(
             com.hipeteam.autoledger.source.MoMoSource.PACKAGE_NAME,"review-ui-sample",2L,java.time.Instant.now(),
             com.hipeteam.autoledger.source.TransactionSource.MOMO,title = "Mẫu thử nghiệm cần xác nhận",
             text = text)
         runBlocking { app.notifications.clearAll(); app.notifications.ingest(sample) }
-        compose.onNodeWithText("Giao dịch",useUnmergedTree = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.ux_navigation_history),useUnmergedTree = true).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Cần kiểm tra (1)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cần kiểm tra (1)").performClick()
         screenshot("notification-review")

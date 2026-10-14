@@ -10,9 +10,22 @@ import org.junit.Test
 class WalletNotificationPolicyTest {
     private val wallet = ExtendedSource("vn.wallet.app","Wallet",accountType = AccountType.WALLET)
     private fun input(text: String) = NotificationInput(wallet.packageName,"key",1,Instant.EPOCH,TransactionSource.GENERIC,text = text)
+    @Test fun learnedUnsignedDebitSurvivesIntakeWithoutAllowingFailedPayments() {
+        val rule = com.hipeteam.autoledger.parser.GenericNotificationParser.learn("Paid 50000","50000",com.hipeteam.autoledger.transaction.model.TransactionType.EXPENSE)
+        val learned = wallet.copy(rules = listOf(rule))
+        assertTrue(WalletNotificationPolicy.accepts(input("Paid 60000"),listOf(learned)))
+        assertFalse(WalletNotificationPolicy.accepts(input("Paid 60000"),listOf(wallet)))
+        assertFalse(WalletNotificationPolicy.accepts(input("Not paid 60000"),listOf(learned)))
+        assertFalse(WalletNotificationPolicy.accepts(input("Paid 60000").copy(source = TransactionSource.MOMO),listOf(learned.copy(enabled = false))))
+    }
     @Test fun keepsDebitEvidenceForReview() {
-        listOf("Payment successful VND 42000", "Da thanh toan 50.000 VND", "Chuyen den An 50.000 VND", "Thanh toan cho cua hang").forEach {
+        listOf("Payment successful VND 42000", "Da thanh toan 50.000 VND", "Chuyen den An 50.000 VND", "Da thanh toan -50.000").forEach {
             assertTrue(it,WalletNotificationPolicy.accepts(input(it),listOf(wallet)))
+        }
+    }
+    @Test fun dropsDebitWordsWithoutAnAmount() {
+        listOf("Thanh toan cho cua hang", "Payment successful", "Paid; reference 123456", "Paid; balance 50.000 VND").forEach {
+            assertFalse(it,WalletNotificationPolicy.accepts(input(it),listOf(wallet)))
         }
     }
     @Test fun dropsPromotionsCreditsRemindersAndFailedPayments() {
