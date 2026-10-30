@@ -82,10 +82,30 @@ internal fun categorySymbol(id: String?) = when(id) {
     else -> LedgerSymbol.WALLET
 }
 
+internal val CategoryPalette = listOf(
+    Color(0xFFEF9950), Color(0xFFD974A2), Color(0xFF6496D8), Color(0xFF39A991),
+    Color(0xFF9979CE), Color(0xFFD1AD52), Color(0xFF5BADC0), Color(0xFFC85B78),
+    Color(0xFF83AD52), Color(0xFF7867CC), Color(0xFFDC7852), Color(0xFF3C859D),
+    Color(0xFFB795D4), Color(0xFFE1B13E), Color(0xFF5477AC), Color(0xFFB65D55)
+)
+
+internal val CategoryColorKeys = listOf(
+    "FOOD", "SHOPPING", "TRANSPORT", "BILLS", "ENTERTAINMENT", "FAMILY", "HEALTH",
+    "PERSONAL", "HOUSING", "EDUCATION", "GIFTS", "TRAVEL", "OTHER", "GROCERIES", "__UNCATEGORIZED__", "WITHDRAWAL"
+)
+
+internal fun categoryColor(category: String?, incoming: Boolean = false): Color {
+    if (incoming) return Color(0xFF0D6E52)
+    val key = category?.ifBlank { null } ?: "__UNCATEGORIZED__"
+    if (key == "__UNCATEGORIZED__" || key == "OTHER") return Color(0xFF717787)
+    val index = CategoryColorKeys.indexOf(key)
+    return if (index >= 0) CategoryPalette[index] else Color.hsv(Math.floorMod(key.hashCode(), 360).toFloat(), .58f, .78f)
+}
+
 @Composable
 internal fun CategoryAvatar(category: String?,modifier: Modifier = Modifier,incoming: Boolean = false) {
-    val color = if(incoming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    Box(modifier.size(44.dp).background(color.copy(alpha = .10f),RoundedCornerShape(14.dp)),contentAlignment = Alignment.Center) {
+    val color = categoryColor(category, incoming)
+    Box(modifier.size(44.dp).background(color.copy(alpha = .12f),RoundedCornerShape(14.dp)),contentAlignment = Alignment.Center) {
         LedgerIcon(categorySymbol(category),color = color)
     }
 }

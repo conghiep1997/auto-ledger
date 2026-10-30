@@ -28,7 +28,7 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
     var type by rememberSaveable(t.id) { mutableStateOf(t.effectiveType()) }
     var category by rememberSaveable(t.id) { mutableStateOf(t.categoryOverride ?: t.category.orEmpty()) }
     var description by rememberSaveable(t.id) { mutableStateOf(t.descriptionOverride ?: t.description.orEmpty()) }
-    var rememberCategory by rememberSaveable(t.id) { mutableStateOf(true) }
+    var rememberCategory by rememberSaveable(t.id) { mutableStateOf(false) }
     var ignored by rememberSaveable(t.id) { mutableStateOf(t.status == "IGNORED") }
     var manualAmount by rememberSaveable(t.id) { mutableStateOf(t.amount.toString()) }
     var ownsAccounts by rememberSaveable(t.id) { mutableStateOf(t.effectiveType() == "TRANSFER") }
@@ -70,8 +70,10 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
                     FilterChip(direction == "DEBIT",{ direction = "DEBIT" },label = { Text(tr(R.string.ui_tien_ra)) })
                 }
                 if(type == "TRANSFER" && t.effectiveType() != "TRANSFER") LabeledCheckbox(tr(R.string.ui_toi_xac_nhan_cac_tai_khoan_eu),ownsAccounts,enabled = !busy) { ownsAccounts = it }
-                QuickCategoryPicker(category,categories) { category = it }
-                if(t.entryOrigin == "PARSER" && t.description.orEmpty().trim().length in 3..200 && category.isNotBlank() && category != (t.categoryOverride ?: t.category)) {
+                QuickCategoryPicker(category,categories.filter { !it.isDefault || it.id in com.hipeteam.autoledger.data.db.DefaultCategories.idsFor(type) }) { category = it }
+                val genericDescriptions = setOf("giao dich the tin dung", "giao dich the", "thanh toan", "giao dich", "gd qua the", "chuyen tien")
+                val isGenericDesc = genericDescriptions.contains(t.description.orEmpty().trim().lowercase())
+                if(!isGenericDesc && t.entryOrigin == "PARSER" && t.description.orEmpty().trim().length in 3..200 && category.isNotBlank() && category != (t.categoryOverride ?: t.category)) {
                     LabeledCheckbox(tr(R.string.remember_category_choice),rememberCategory,enabled = !busy) { rememberCategory = it }
                 }
                 categories.find { it.id == category && !it.enabled }?.let {

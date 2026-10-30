@@ -31,7 +31,7 @@ internal fun Dashboard(vm: LedgerViewModel,capture: IngestionViewModel,access: B
     val reviewCount by capture.reviewCount.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize().testTag("dashboard").padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { ReportPeriodControls(vm,range,zone,hidden,compact = true) { vm.setAmountsHidden(!hidden) } }
-        item { DashboardSummary(report.totals,hidden,compact = true) }
+        item { DashboardSummary(report.totals,hidden,compact = true,previousTotals = report.previousTotals) }
         if (!report.error && !hidden) {
             item { key(range,zone) { CategoryChart(report.categories,categories,report.totals,compact = true) } }
             item {

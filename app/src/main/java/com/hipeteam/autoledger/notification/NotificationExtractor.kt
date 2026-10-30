@@ -6,6 +6,19 @@ import com.hipeteam.autoledger.source.TransactionSource
 import java.time.Instant
 
 object NotificationExtractor {
+    private val sensitivePatterns = listOf(
+        "noi dung nhay cam", "noi dung bi an", "an noi dung", "hidden content", "sensitive content"
+    )
+
+    fun isRedacted(sbn: StatusBarNotification): Boolean {
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val full = "$title $text $bigText".lowercase()
+        return (text.isEmpty() && bigText.isEmpty() && title.isNotEmpty()) || sensitivePatterns.any { full.contains(it) }
+    }
+
     fun extract(sbn: StatusBarNotification, source: TransactionSource, receivedAt: Instant): NotificationInput {
         val notification = sbn.notification
         val extras = notification.extras

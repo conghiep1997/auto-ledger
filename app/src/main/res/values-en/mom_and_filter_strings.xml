@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mom_expense_increase">Expenses up %1$d%% (+%2$s) compared to previous period</string>
+    <string name="mom_expense_decrease">Expenses down %1$d%% (-%2$s) compared to previous period</string>
+    <string name="mom_expense_equal">Expenses roughly unchanged compared to previous period</string>
+    <string name="mom_no_previous_data">No expense data in previous period to compare</string>
+    <string name="filter_amount_title">Amount range</string>
+    <string name="filter_amount_min">From amount (₫)</string>
+    <string name="filter_amount_max">To amount (₫)</string>
+    <string name="filter_amount_all">All</string>
+    <string name="filter_amount_under_100k">&lt; 100k</string>
+    <string name="filter_amount_100k_500k">100k – 500k</string>
+    <string name="filter_amount_500k_2m">500k – 2M</string>
+    <string name="filter_amount_over_2m">&gt; 2M</string>
+    <string name="period_last_month">Last month</string>
+</resources>

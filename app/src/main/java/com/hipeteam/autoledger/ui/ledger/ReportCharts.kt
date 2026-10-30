@@ -40,17 +40,7 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
     val type = if (showingRefunds) "REFUND" else "EXPENSE"
     val rows = groups.filter { it.type == type && it.total > 0L }.sortedByDescending { it.total }
     val denominator = if (showingRefunds) totals?.refunds ?: 0L else totals?.expenses ?: 0L
-    val palette = listOf(Color(0xFFEF9950),Color(0xFFD974A2),Color(0xFF6496D8),Color(0xFF39A991),
-        Color(0xFF9979CE),Color(0xFFD1AD52),Color(0xFF5BADC0),Color(0xFFC85B78),
-        Color(0xFF83AD52),Color(0xFF7867CC),Color(0xFFDC7852),Color(0xFF3C859D),
-        Color(0xFFB795D4),Color(0xFFE1B13E),Color(0xFF5477AC),Color(0xFFB65D55))
-    val colorKeys = listOf("FOOD","SHOPPING","TRANSPORT","BILLS","ENTERTAINMENT","FAMILY","HEALTH",
-        "PERSONAL","HOUSING","EDUCATION","GIFTS","TRAVEL","OTHER","GROCERIES","__UNCATEGORIZED__","WITHDRAWAL")
-    fun sliceColor(category: String?): Color {
-        val key = category ?: "__UNCATEGORIZED__"
-        val index = colorKeys.indexOf(key)
-        return if(index >= 0) palette[index] else Color.hsv(Math.floorMod(key.hashCode(),360).toFloat(),.58f,.78f)
-    }
+    fun sliceColor(category: String?): Color = categoryColor(category)
     val chosen = rows.find { (it.category ?: "__UNCATEGORIZED__") == selected }
     val name: (CategoryTotal) -> String = { row -> categories.find { it.id == row.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai) }
     Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {

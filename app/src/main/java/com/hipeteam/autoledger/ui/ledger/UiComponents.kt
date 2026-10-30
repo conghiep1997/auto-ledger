@@ -47,7 +47,7 @@ internal fun money(value: Long): String {
 }
 internal fun typeLabel(value: String) = when(value) {
     "INCOME" -> tr(R.string.ui_thu_nhap); "EXPENSE" -> tr(R.string.ui_chi_tieu); "REFUND" -> tr(R.string.ui_hoan_tien)
-    "TRANSFER" -> tr(R.string.ui_chuyen_khoan); "UNKNOWN" -> tr(R.string.ui_chua_phan_loai); else -> value
+    "TRANSFER" -> tr(R.string.type_internal_transfer); "UNKNOWN" -> tr(R.string.ui_chua_phan_loai); else -> value
 }
 
 @Composable

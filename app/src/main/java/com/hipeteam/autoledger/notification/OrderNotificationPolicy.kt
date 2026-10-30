@@ -12,7 +12,7 @@ object OrderNotificationPolicy {
 
     fun isRelevant(input: NotificationInput): Boolean {
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return false
-        val text = GenericNotificationParser.normalize(input.rawText)
+        val text = input.normalizedText
         if(promotion.containsMatchIn(text) && !completedPayment.containsMatchIn(text)) return false
         return money.findAll(text).any { match ->
             val amount = match.groupValues[1].ifEmpty { match.groupValues[2] }

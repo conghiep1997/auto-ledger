@@ -151,7 +151,7 @@ abstract class FinancialTrustContractTest {
             }
             val repo = NotificationRepository(db,com.hipeteam.autoledger.parser.ParserRegistry(listOf(parser)))
             val rawId = requireNotNull(repo.capture(com.hipeteam.autoledger.notification.NotificationInput("test.bank",UUID.randomUUID().toString(),original.transactionTime,
-                Instant.ofEpochMilli(original.transactionTime),parser.source,text = "Replay")))
+                Instant.ofEpochMilli(original.transactionTime),parser.source,text = "Replay +50.000 VND")))
             db.ledgerDao().linkRaw(TransactionRawLink(rawId,id))
             repo.reprocess()
             val saved = requireNotNull(db.ledgerDao().transaction(id))

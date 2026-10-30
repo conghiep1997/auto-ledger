@@ -29,11 +29,14 @@ class TpBankParser : TransactionParser {
         val description = field("ND") ?: return invalid()
         val reference = field("SO GD")?.takeIf { Regex("[A-Za-z0-9]+").matches(it) } ?: return invalid()
         val header = headers.single()
+        val direction = if (signed.groupValues[1] == "+") Direction.CREDIT else Direction.DEBIT
+        val isRefund = direction == Direction.CREDIT && com.hipeteam.autoledger.parser.GenericNotificationParser.isRefundText(description)
         return ParseResult.Success(Transaction(
             source = source, accountType = AccountType.BANK_ACCOUNT, accountIdentifier = account,
             transactionTime = ParsingValues.dateTime(header.groupValues[1], header.groupValues[2]),
-            direction = if (signed.groupValues[1] == "+") Direction.CREDIT else Direction.DEBIT,
+            direction = direction,
             amount = amount, balance = balance, availableBalance = available, description = description,
+            recognizedType = if (isRefund) TransactionType.REFUND else null,
             // Only the observed transfer suffix establishes this field; other descriptions stay untouched.
             counterparty = description.takeIf { it.endsWith(" chuyen tien", true) }?.dropLast(" chuyen tien".length),
             transactionId = reference, rawText = notification.rawText, parserVersion = version, createdAt = notification.receivedAt,

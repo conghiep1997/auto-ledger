@@ -24,7 +24,7 @@ import com.hipeteam.autoledger.diagnostics.DiagnosticEvent
 class TransactionNotificationListener : NotificationListenerService() {
     private val app get() = application as AutoLedgerApplication
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private data class Arrival(val packageName: String,val epoch: Long,val extract: (TransactionSource) -> NotificationInput)
+    private data class Arrival(val packageName: String,val epoch: Long,val isRedacted: Boolean,val extract: (TransactionSource) -> NotificationInput)
     private val sourceGate = CaptureSourceGate<Arrival>()
     private val accepted = CaptureDeliveryCache()
     private val retryActive = CaptureRescan()
@@ -146,7 +146,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         }
         val capturedEpoch = app.notifications.captureEpoch
         val receivedAt = Instant.now()
-        if(!sourceGate.submit(Arrival(sbn.packageName,capturedEpoch) { selected -> NotificationExtractor.extract(sbn,selected,receivedAt) },::captureArrival)) {
+        if(!sourceGate.submit(Arrival(sbn.packageName,capturedEpoch,NotificationExtractor.isRedacted(sbn)) { selected -> NotificationExtractor.extract(sbn,selected,receivedAt) },::captureArrival)) {
             retryActive.request()
             CaptureDiagnostics.record(DiagnosticEvent.INTAKE_FULL,reason = "STARTUP_BUFFER_FULL")
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
@@ -169,6 +169,10 @@ class TransactionNotificationListener : NotificationListenerService() {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "CONTENT_LIMIT")
             app.captureStatus.value = "Thông báo quá dài; không lưu để bảo vệ bộ nhớ. Kiểm tra giao dịch trong ứng dụng nguồn."
             return
+        }
+        if (arrival.isRedacted) {
+            ListenerHealth.record(this, ListenerHealth.SENSITIVE_REDACTED)
+            CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "SENSITIVE_CONTENT_REDACTED")
         }
         if (!CapturePolicy.mayStore(input)) {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "AUTHENTICATION_MESSAGE")

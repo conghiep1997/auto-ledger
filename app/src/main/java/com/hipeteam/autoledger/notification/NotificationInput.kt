@@ -24,4 +24,8 @@ data class NotificationInput(
         listOfNotNull(title?.takeUnless { body.startsWith(it) }, body, subText?.takeUnless { body.contains(it) })
             .filter { it.isNotBlank() }.joinToString("\n")
     }
+
+    val normalizedText: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        com.hipeteam.autoledger.parser.GenericNotificationParser.normalize(rawText)
+    }
 }

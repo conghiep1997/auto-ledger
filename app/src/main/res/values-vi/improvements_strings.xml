@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tile_quick_record">Ghi chép AutoLedger</string>
+    <string name="planning_daily_allowance" tools:ignore="PluralsCandidate">Được chi tiêu mỗi ngày: %1$s (còn %2$d ngày)</string>
+    <string name="planning_over_budget_warning">Đã vượt ngân sách tháng: %s</string>
+    <string name="quick_add_10k">+10k</string>
+    <string name="quick_add_20k">+20k</string>
+    <string name="quick_add_50k">+50k</string>
+    <string name="quick_add_100k">+100k</string>
+    <string name="quick_add_500k">+500k</string>
+    <string name="quick_add_000">+000</string>
+</resources>

@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
         private set
     var screenProtected by mutableStateOf(false)
         private set
+    var quickRecordRequested by mutableStateOf(false)
+        private set
     private var unlocked by mutableStateOf(false)
     private var authMessage by mutableStateOf<String?>(null)
     private var authenticating by mutableStateOf(false)
@@ -123,8 +125,19 @@ class MainActivity : ComponentActivity() {
         authentication?.cancel()
         super.onDestroy()
     }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_QUICK_RECORD) {
+            quickRecordRequested = true
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == ACTION_QUICK_RECORD) {
+            quickRecordRequested = true
+        }
         lockEnabled = protection.lockEnabled
         screenProtected = protection.screenProtected
         applyScreenProtection()
@@ -163,11 +176,17 @@ class MainActivity : ComponentActivity() {
                             catch (_: Exception) { authMessage = getString(R.string.compat_settings_unavailable) }
                         }
                         catch (_: SecurityException) { authMessage = getString(R.string.compat_settings_unavailable) }
-                    })
+                    },
+                    openQuickRecord = quickRecordRequested,
+                    onQuickRecordHandled = { quickRecordRequested = false })
                 authMessage?.let { message -> AlertDialog(onDismissRequest = { authMessage = null },text = { Text(message) },
                     confirmButton = { TextButton(onClick = { authMessage = null }) { Text(getString(R.string.ui_ong)) } }) }
                 }
             }
         }
+    }
+
+    companion object {
+        const val ACTION_QUICK_RECORD = "com.hipeteam.autoledger.action.QUICK_RECORD"
     }
 }

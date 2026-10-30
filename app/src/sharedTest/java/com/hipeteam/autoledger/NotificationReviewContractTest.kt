@@ -37,7 +37,7 @@ abstract class NotificationReviewContractTest {
         val dao = db.ledgerDao()
         val ids = listOf("PENDING","RETRYABLE_ERROR","UNSUPPORTED","INVALID","AMBIGUOUS").mapIndexed { index,status ->
             val id = requireNotNull(repo.capture(sample("state-$index").copy(text = "Payment successful")))
-            dao.updateRaw(requireNotNull(dao.raw(id)).copy(parseStatus = status))
+            dao.updateRaw(requireNotNull(dao.raw(id)).copy(parseStatus = status, reviewState = "OPEN"))
             id
         }
         assertEquals(ids.drop(2),dao.openReviewBatch(0,ids.last()).map { it.id })
@@ -85,6 +85,21 @@ abstract class NotificationReviewContractTest {
         repo.resumePending()
         assertEquals(2,repo.reviewCount.first())
         assertEquals(4,repo.raw.first().size)
+    }
+    @Test fun nonTransactionNoticesAreDismissedAndExcludedFromReview() = runBlocking {
+        val notices = listOf(
+            "Báo cáo Chiến lược đầu tư tuần 26/10/2026 - 30/10/2026",
+            "[LIVESTREAM] KÉO TRỤ HAY KÉO BẪY? | GIỮA PHIÊN CÙNG VPBANKS - 23.10.2026 - VPBankS",
+            "Thông báo nâng cấp hệ thống Thẻ VIB Một số dịch vụ Thẻ sẽ tạm thời bị gián đoạn từ 20h00 - 20h10 và 23h00 - 23h20 ngày 22/10/2026.",
+            "Ngày cuối nhận ưu đãi +3% lãi suất Nhập mã TANGBANG khi mở tiền gửi trực tuyến trên MyVIB ngay",
+        )
+        val ids = notices.mapIndexed { index, text ->
+            requireNotNull(repo.capture(sample("noise-$index").copy(text = text)))
+        }
+        for(id in ids) {
+            assertEquals("DISMISSED", db.ledgerDao().raw(id)?.reviewState)
+        }
+        assertEquals(0, repo.reviewCount.first())
     }
     @Test fun recoveryRecognizesOldMyVibDebitsWithoutChangingUnclearCreditsOrUserDecisions() = runBlocking {
         val source = com.hipeteam.autoledger.source.ExtendedSource("test.myvib","MyVIB")
@@ -585,7 +600,7 @@ abstract class NotificationReviewContractTest {
         val configuration = com.hipeteam.autoledger.source.ExtendedSource("test.bank","Test bank")
         val fallbackRepo = NotificationRepository(db,extendedSources = { listOf(configuration) })
         fallbackRepo.ingest(sample("fallback-ok").copy(text = "Payment successful 42000 VND"))
-        fallbackRepo.ingest(sample("fallback-fail").copy(text = "unknown content"))
+        fallbackRepo.ingest(sample("fallback-fail").copy(text = "unknown content 50000 VND"))
         val rows = fallbackRepo.raw.first()
         assertEquals(2,rows.size)
         rows.forEach { assertEquals(GenericNotificationParser.VERSION,it.parserVersion) }
@@ -613,8 +628,9 @@ abstract class NotificationReviewContractTest {
     }
     @After fun close() { db.close() }
     @Test fun previewsAreBoundedButOpeningPreservesFullEvidence() = runBlocking {
-        val input = sample().copy(title = "T".repeat(1000),text = "x".repeat(12000))
-        repo.capture(input)
+        val input = sample().copy(title = "T".repeat(1000),text = "x".repeat(12000) + " 50.000 VND")
+        val id = requireNotNull(repo.capture(input))
+        db.ledgerDao().updateRaw(requireNotNull(db.ledgerDao().raw(id)).copy(parseStatus = "UNSUPPORTED"))
         val preview = repo.rawPreviews.first().single()
         assertEquals(200,preview.title?.length)
         assertEquals(500,preview.preview.length)
@@ -626,9 +642,11 @@ abstract class NotificationReviewContractTest {
 
     @Test fun previewPagesKeepReviewAndOfficialMoMoFilters() = runBlocking {
         repo.capture(sample())
-        val original = repo.raw.first().single()
+        val rawOriginal = repo.raw.first().single()
+        db.ledgerDao().updateRaw(rawOriginal.copy(parseStatus = "UNSUPPORTED"))
+        val original = requireNotNull(db.ledgerDao().raw(rawOriginal.id))
         val dao = db.ledgerDao()
-        for (index in 1..51) dao.insertRaw(original.copy(id = 0,
+        for (index in 1..51) dao.insertRaw(original.copy(id = 0, parseStatus = "UNSUPPORTED",
             deliveryIdentity = "preview-$index",receivedAt = original.receivedAt + index))
         val first = repo.reviewPreviews(false,0).first()
         val second = repo.reviewPreviews(false,1).first()

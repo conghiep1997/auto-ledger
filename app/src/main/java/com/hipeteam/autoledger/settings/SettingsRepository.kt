@@ -85,7 +85,10 @@ class SettingsRepository(private val context: Context) {
         prefs[extendedKey] = com.hipeteam.autoledger.source.ExtendedSourceCodec.encode(extended.map { it.copy(enabled = false) })
     } }
     suspend fun restoreSources(sources: Map<TransactionSource,String>) {
-        context.ledgerSettings.edit { prefs -> sources.forEach { (source,value) -> prefs[key(source)] = value } }
+        context.ledgerSettings.edit { prefs ->
+            TransactionSource.entries.forEach { prefs.remove(key(it)) }
+            sources.forEach { (source,value) -> prefs[key(source)] = value }
+        }
     }
     val reportingZone = context.ledgerSettings.data.map { it[zoneKey] ?: "Asia/Ho_Chi_Minh" }.distinctUntilChanged()
     val retentionDays = context.ledgerSettings.data.map { it[retentionKey] ?: 0 }.distinctUntilChanged()

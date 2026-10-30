@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">AutoLedger - Ledger</string>
+    <string name="widget_description">Quick glance at today\'s expenses, monthly budget and quick record</string>
+    <string name="widget_today_expense">Today\'s Expense</string>
+    <string name="widget_month_expense">This Month</string>
+    <string name="widget_remaining_budget">Remaining Budget</string>
+    <string name="widget_over_budget">Over budget: %s</string>
+    <string name="widget_action_add">+ Quick Record</string>
+    <string name="widget_action_open">Open App</string>
+    <string name="widget_tap_to_open">Tap to open ledger</string>
+    <string name="widget_zero_amount">0 ₫</string>
+</resources>

@@ -7,13 +7,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val LightPalette = lightColorScheme(
-    primary = Color(0xFF48618F), onPrimary = Color.White,
+    primary = Color(0xFF3B5685), onPrimary = Color.White,
     primaryContainer = Color(0xFFE5EBF6), onPrimaryContainer = Color(0xFF263D65),
-    secondary = Color(0xFF128765), onSecondary = Color.White, secondaryContainer = Color(0xFFE2F4ED), onSecondaryContainer = Color(0xFF07594F),
-    tertiary = Color(0xFFCE594C), tertiaryContainer = Color(0xFFFFECE8), onTertiaryContainer = Color(0xFF8B3028),
+    secondary = Color(0xFF0D6E52), onSecondary = Color.White, secondaryContainer = Color(0xFFE2F4ED), onSecondaryContainer = Color(0xFF07594F),
+    tertiary = Color(0xFFB9382B), tertiaryContainer = Color(0xFFFFECE8), onTertiaryContainer = Color(0xFF8B3028),
     background = Color(0xFFF6F7FB), surface = Color.White,
     surfaceContainer = Color(0xFFEBEDF3), surfaceContainerLow = Color.White, surfaceContainerHigh = Color(0xFFE8EBF3), surfaceContainerHighest = Color(0xFFE3E6EF),
-    onSurface = Color(0xFF242937), onSurfaceVariant = Color(0xFF717787),
+    onSurface = Color(0xFF242937), onSurfaceVariant = Color(0xFF5A6172),
     outline = Color(0xFF7B8497), outlineVariant = Color(0xFFE0E4ED),
 )
 private val DarkPalette = darkColorScheme(

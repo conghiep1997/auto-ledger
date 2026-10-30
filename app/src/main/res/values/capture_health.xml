@@ -16,4 +16,5 @@
     <string name="capture_review_help">Thông báo đã lưu nhưng chưa đủ thông tin để ghi tự động vẫn nằm trong mục cần kiểm tra. Mở từng mục để xem lý do, xác nhận giao dịch hoặc học mẫu. Không tự đoán giao dịch thiếu thông tin.</string>
     <string name="capture_retry_unknown">Thử nhận diện lại mẫu chưa hỗ trợ</string>
     <string name="capture_details">Chi tiết</string>
+    <string name="capture_sensitive_redacted">Phát hiện thông báo bị hệ thống bảo vệ/ẩn nội dung nhạy cảm. Trên Android 15+, hãy bật "Cho phép thông báo nhạy cảm" cho AutoLedger trong Cài đặt quyền đặc biệt của thiết bị để đọc được số tiền giao dịch.</string>
 </resources>

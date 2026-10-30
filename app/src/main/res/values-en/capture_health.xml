@@ -16,4 +16,5 @@
     <string name="capture_review_help">Saved notifications without enough information for automatic booking remain in the review inbox. Open an item to see the reason, confirm a transaction, or learn a template. Missing transaction details are not guessed.</string>
     <string name="capture_retry_unknown">Retry unsupported notification formats</string>
     <string name="capture_details">Details</string>
+    <string name="capture_sensitive_redacted">Sensitive notification content was redacted by the system. On Android 15+, enable "Allow sensitive notifications" for AutoLedger in special app access settings to capture transaction amounts.</string>
 </resources>

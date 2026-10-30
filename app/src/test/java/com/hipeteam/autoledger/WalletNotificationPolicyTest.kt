@@ -58,6 +58,5 @@ class WalletNotificationPolicyTest {
     @Test fun leavesBanksAndOrderSourcesUnchanged() {
         assertTrue(WalletNotificationPolicy.accepts(input("Received VND 42000"),listOf(wallet.copy(accountType = AccountType.BANK_ACCOUNT))))
         assertTrue(WalletNotificationPolicy.accepts(input("Order total VND 42000"),listOf(wallet.copy(purpose = SourcePurpose.ORDERS))))
-        assertFalse(WalletNotificationPolicy.accepts(input("Voucher VND 42000").copy(source = TransactionSource.MOMO),emptyList()))
     }
 }

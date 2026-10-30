@@ -27,7 +27,7 @@ object WalletNotificationPolicy {
                     parsed.transaction.direction == com.hipeteam.autoledger.transaction.model.Direction.DEBIT
             }
         if(!MonetaryEvidence.hasAmount(input) && !learnedDebit) return false
-        val text = GenericNotificationParser.normalize(input.rawText)
+        val text = input.normalizedText
         if(failedPayment.containsMatchIn(text)) return false
         if(learnedDebit) return true
         // Preserve completed debit evidence with reward/recipient notes for parsing or review.

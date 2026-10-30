@@ -300,7 +300,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 is ParseResult.Failure -> { status = result.status.name; reason = result.reason }
             }
             val userReopened = raw.reason?.startsWith(USER_REOPENED_REVIEW) == true
-            if(userReopened && result is ParseResult.Failure) reason = USER_REOPENED_REVIEW + reason.orEmpty()
+            if(userReopened && result is ParseResult.Failure) reason = raw.reason ?: (USER_REOPENED_REVIEW + reason.orEmpty())
             val needsReview = userReopened || result is ParseResult.Success || status == "RETRYABLE_ERROR" || dao.linkedTransaction(raw.id) != null ||
                 com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(input)
             val updated = raw.copy(parseStatus = status, reason = reason, parserVersion = attempt.parserVersion,
@@ -555,11 +555,13 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
             val batch = dao.openReviewBatch(after,through)
             if(batch.isEmpty()) break
             db.withTransaction {
-                batch.filter { !com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(it.input()) }
-                    .forEach { raw ->
-                        if(dao.linkedTransaction(raw.id) == null && dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null)
-                            dao.updateRaw(raw.copy(reviewState = "DISMISSED"))
-                    }
+                batch.filter { raw ->
+                    val isReopened = raw.reason?.startsWith(USER_REOPENED_REVIEW) == true
+                    !isReopened && !com.hipeteam.autoledger.notification.MonetaryEvidence.hasAmount(raw.input())
+                }.forEach { raw ->
+                    if(dao.linkedTransaction(raw.id) == null && dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null)
+                        dao.updateRaw(raw.copy(reviewState = "DISMISSED", reason = raw.reason ?: "NO_MONETARY_EVIDENCE"))
+                }
             }
             after = batch.last().id
             kotlinx.coroutines.yield()
@@ -601,11 +603,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         var after = 0L
         while (true) {
             val batch = dao.reprocessBatch(after,through,filter.source,filter.status,filter.olderThanVersion)
-            if (batch.isEmpty()) return
+            if (batch.isEmpty()) break
             batch.forEach { processRecord(it.id,force = true); progress(++done,total) }
             after = batch.last().id
             kotlinx.coroutines.yield()
         }
+        dismissNonMonetaryReviews()
     }
     suspend fun confirmManual(first: Long, second: Long) = processing.withLock {
         db.withTransaction {

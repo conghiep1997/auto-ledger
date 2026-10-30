@@ -14,7 +14,32 @@ data class ManualEntry(val type: String, val direction: String, val amount: Long
 data class NotificationReview(val raw: RawNotificationEntity, val relatedTransaction: TransactionEntity?)
 
 object ManualEntryValues {
-    fun amount(text: String): Long? = ParsingValues.vnd(text)
+    private fun parseSingleAmount(raw: String): Long? {
+        val s = raw.trim()
+        val normalized = if (s.endsWith("k", ignoreCase = true)) {
+            s.dropLast(1).trim() + "000"
+        } else if (s.endsWith("tr", ignoreCase = true)) {
+            s.dropLast(2).trim() + "000000"
+        } else if (s.endsWith("m", ignoreCase = true)) {
+            s.dropLast(1).trim() + "000000"
+        } else {
+            s
+        }
+        return ParsingValues.vnd(normalized)
+    }
+
+    fun amount(text: String): Long? {
+        val trimmed = text.trim()
+        if (trimmed.contains('+')) {
+            val parts = trimmed.split('+').map { it.trim() }
+            val numbers = parts.mapNotNull { parseSingleAmount(it) }
+            return if (numbers.size == parts.size && numbers.size >= 2) {
+                numbers.fold(0L) { a, b -> Math.addExact(a, b) }
+            } else null
+        }
+        return parseSingleAmount(trimmed)
+    }
+
     fun time(date: String, time: String, zone: String): Long? = runCatching {
         val day = LocalDate.parse(date.trim(),DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT))
         val clock = LocalTime.parse(time.trim(),DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT))

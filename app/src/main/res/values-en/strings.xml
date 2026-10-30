@@ -168,7 +168,6 @@
     <string name="ui_don_thong_bao">"Clean up notifications"</string>
     <string name="ui_mui_gio_bao_cao">"Report time zone"</string>
     <string name="ui_currency_suffix">" VND"</string>
-    <string name="ui_chuyen_khoan">"Transfer"</string>
     <string name="ui_quyen_truy_cap_a_uoc_cap">"Notification access granted"</string>
     <string name="ui_can_cap_quyen_truy_cap_notification">"Notification access required"</string>
     <string name="ui_android_cap_quyen_truy_cap_thong_bao">"Android grants access to app notifications. AutoLedger only stores the sources you enable below. You can revoke access in Android Settings at any time."</string>
@@ -253,4 +252,5 @@
     <string name="retry_action">"Try again"</string>
     <string name="rule_hidden_category">"Paused because this category is hidden. Enable the category to resume using this rule."</string>
     <string name="category_hidden_selected">"Retained category: %1$s (hidden)"</string>
+    <string name="type_internal_transfer">Internal transfer</string>
 </resources>

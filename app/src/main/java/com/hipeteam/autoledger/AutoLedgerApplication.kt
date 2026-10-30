@@ -42,6 +42,17 @@ open class AutoLedgerApplication : Application() {
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-export-") && it.name.endsWith(".csv") }?.forEach { it.delete() }
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-backup-") && it.name.endsWith(".albk") }?.forEach { it.delete() }
         com.hipeteam.autoledger.i18n.AppText.initialize(this)
+        database.invalidationTracker.addObserver(object : androidx.room.InvalidationTracker.Observer("transactions", "budgets") {
+            override fun onInvalidated(tables: Set<String>) {
+                com.hipeteam.autoledger.widget.AutoLedgerWidgetProvider.updateAll(this@AutoLedgerApplication)
+            }
+        })
+        appScope.launch {
+            settings.amountsHidden.collect {
+                com.hipeteam.autoledger.widget.AutoLedgerWidgetProvider.updateAll(this@AutoLedgerApplication)
+            }
+        }
+        com.hipeteam.autoledger.widget.AutoLedgerWidgetProvider.updateAll(this)
         appScope.launch {
             settings.remindersEnabled.collect { enabled -> com.hipeteam.autoledger.notification.PlanningReminderReceiver.schedule(this@AutoLedgerApplication,enabled) }
         }

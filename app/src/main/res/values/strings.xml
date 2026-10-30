@@ -168,7 +168,6 @@
     <string name="ui_don_thong_bao">"Dọn thông báo"</string>
     <string name="ui_mui_gio_bao_cao">"Múi giờ báo cáo"</string>
     <string name="ui_currency_suffix">" đ"</string>
-    <string name="ui_chuyen_khoan">"Chuyển khoản"</string>
     <string name="ui_quyen_truy_cap_a_uoc_cap">"Quyền truy cập đã được cấp"</string>
     <string name="ui_can_cap_quyen_truy_cap_notification">"Cần cấp quyền truy cập notification"</string>
     <string name="ui_android_cap_quyen_truy_cap_thong_bao">"Android cấp quyền truy cập thông báo của các ứng dụng. AutoLedger chỉ lưu nguồn bạn bật bên dưới; có thể thu hồi quyền trong cài đặt Android bất cứ lúc nào."</string>
@@ -252,4 +251,5 @@
     <string name="retry_action">"Thử lại"</string>
     <string name="rule_hidden_category">"Tạm ngừng áp dụng vì danh mục đã ẩn. Bật lại danh mục để tiếp tục dùng quy tắc."</string>
     <string name="category_hidden_selected">"Danh mục đang giữ: %1$s (đã ẩn)"</string>
+    <string name="type_internal_transfer">Chuyển nội bộ</string>
 </resources>

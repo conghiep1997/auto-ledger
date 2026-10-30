@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">AutoLedger - Sổ thu chi</string>
+    <string name="widget_description">Xem nhanh chi tiêu hôm nay, ngân sách tháng và ghi chép nhanh</string>
+    <string name="widget_today_expense">Chi tiêu hôm nay</string>
+    <string name="widget_month_expense">Chi tiêu tháng này</string>
+    <string name="widget_remaining_budget">Ngân sách còn lại</string>
+    <string name="widget_over_budget">Vượt ngân sách: %s</string>
+    <string name="widget_action_add">+ Ghi nhanh</string>
+    <string name="widget_action_open">Mở sổ</string>
+    <string name="widget_tap_to_open">Chạm để mở sổ thu chi</string>
+    <string name="widget_zero_amount">0 ₫</string>
+</resources>

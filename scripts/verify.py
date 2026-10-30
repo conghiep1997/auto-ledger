@@ -88,6 +88,11 @@ def main():
     args = parser.parse_args()
     env = os.environ.copy()
     env["ANDROID_USER_HOME"] = str(ROOT / ".android-local")
+    if "JAVA_HOME" not in env or not Path(env["JAVA_HOME"]).exists():
+        default_jbr = Path(r"C:\Program Files\Android\Android Studio\jbr")
+        if default_jbr.exists():
+            env["JAVA_HOME"] = str(default_jbr)
+            env["PATH"] = str(default_jbr / "bin") + os.pathsep + env.get("PATH", "")
     if args.mode == "summary":
         summary()
     elif args.mode == "local":

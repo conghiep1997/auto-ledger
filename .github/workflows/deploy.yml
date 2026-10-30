@@ -1,0 +1,121 @@
+name: Deploy AutoLedger
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: autoledger-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Setup Release Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          mkdir -p .android-local
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using release keystore from GitHub Secrets..."
+            echo "$KEYSTORE_BASE64" | base64 --decode > .android-local/autoledger-release.p12
+            cat <<EOF > .android-local/release-signing.properties
+          storeFile=.android-local/autoledger-release.p12
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS:-autoledger}
+          keyPassword=${KEYSTORE_PASSWORD}
+          EOF
+          else
+            echo "No keystore secret provided, generating CI release signing key..."
+            python scripts/setup-release-signing.py
+          fi
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Get Version
+        id: get_version
+        run: |
+          VERSION=$(python scripts/get-version.py)
+          echo "tag=v$VERSION" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "TAG=v$VERSION" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Build APK and App Bundle
+        run: ./gradlew assembleRelease bundleRelease assembleDebug --stacktrace
+
+      - name: Extract Latest Changes
+        run: |
+          if [ -f CHANGELOG.md ]; then
+            awk '/^## \[/{count++} count==2{exit} count==1{print}' CHANGELOG.md > LATEST_CHANGES.md
+          fi
+          if [ ! -s LATEST_CHANGES.md ]; then
+            echo "### Release $TAG" > LATEST_CHANGES.md
+            echo "Automated build and release for AutoLedger $VERSION." >> LATEST_CHANGES.md
+          fi
+
+      - name: Sync release tag to build commit
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag --force "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG" --force
+
+      - name: Create Release
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.get_version.outputs.tag }}
+          name: Release ${{ steps.get_version.outputs.tag }}
+          files: |
+            app/build/outputs/distribution/apk/release/*.apk
+            app/build/outputs/distribution/apk/debug/*.apk
+            app/build/outputs/distribution/bundle/release/*.aab
+          body_path: LATEST_CHANGES.md
+          generate_release_notes: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoLedger-${{ steps.get_version.outputs.tag }}-artifacts
+          path: |
+            app/build/outputs/distribution/apk/*/*.apk
+            app/build/outputs/distribution/bundle/*/*.aab
+          retention-days: 90

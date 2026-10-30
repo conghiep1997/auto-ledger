@@ -24,9 +24,34 @@ object GenericNotificationParser {
         .replace('−','-').replace(whitespace," ").trim()
     private val money = Regex("(?<![a-z0-9.,])([+-]?)\\s*([0-9][0-9.,]*)\\s*(?:vnd|₫|dong|d)(?![a-z])")
     private val balance = Regex("(?:so du|balance|han muc|limit|du no|outstanding|sd)\\s*(?:con lai|kha dung|available)?\\s*[:=]?\\s*$")
-    private val blocked = Regex("\\b(?:otp|pending|failed|declined|unsuccessful|unpaid|not paid|not yet paid|payment due|promotion|cashback offer)\\b|that bai|tu choi|khong thanh cong|dang xu ly|cho xu ly|du kien|sap toi|khuyen mai|uu dai|sao ke|statement|minimum payment|thanh toan toi thieu|den han|due date|du no|repayment|tra no|thanh toan (?:du no|the tin dung)|da thanh toan the")
+    private val blocked = Regex("\\b(?:otp|pending|failed|declined|unsuccessful|unpaid|not paid|not yet paid|payment due|promotion|cashback offer)\\b|(?:uu dai|khuyen mai|chuong trinh) cashback|that bai|tu choi|khong thanh cong|dang xu ly|cho xu ly|du kien|sap toi|khuyen mai|uu dai|sao ke|statement|minimum payment|thanh toan toi thieu|den han|due date|du no|repayment|tra no|thanh toan (?:du no|the tin dung)|da thanh toan the")
     private val cancelled = Regex("\\b(?:cancelled|canceled|cancel|cancellation|rejected|aborted|void|voided|not completed|not processed|not successful)\\b|\\b(?:da |bi |yeu cau )?huy(?: bo)?\\b|chua (?:thuc hien|hoan tat|thanh cong)|khong (?:thuc hien|hoan tat)")
-    private val refund = Regex("hoan tien|hoan tra|refund(?:ed)?|reversal")
+    private val refund = Regex("hoan tien|hoan tra|refund(?:ed)?|reversal|tra tien hang|hoan phi|hoan lai|tien thuong|huy don va hoan|giao dich dao|cashback")
+    fun isRefundText(text: String): Boolean {
+        val norm = normalize(text)
+        return refund.containsMatchIn(norm)
+    }
+
+    fun extractMerchantOrDescription(rawText: String): String {
+        val clean = rawText.replace("\r", " ").trim()
+        val stopBoundary = "(?=[.,;\\n]|\\s+(?:so tien|so du|luc|vao luc|ref|ma gd|noi dung)|$)"
+        val atMerchant = Regex("\\b(?:tai\\s+POS|tai|merchant:?|o)\\s+([^.,;\\n]+?)" + stopBoundary, RegexOption.IGNORE_CASE)
+        val match = atMerchant.find(clean)
+        if (match != null) {
+            val merchant = match.groupValues[1].trim()
+            if (merchant.length >= 2 && !merchant.all(Char::isDigit)) {
+                return merchant
+            }
+        }
+        val paymentFor = Regex("\\b(?:thanh toan cho|chuyen den|chuyen cho)\\s+([^.,;\\n]+?)" + stopBoundary, RegexOption.IGNORE_CASE)
+        val matchPay = paymentFor.find(clean)
+        if (matchPay != null) {
+            val target = matchPay.groupValues[1].trim()
+            if (target.length in 2..50 && !target.all(Char::isDigit)) return target
+        }
+        return clean.take(500)
+    }
+
     private val credit = Regex("ghi co|bao co|nhan (?:duoc )?(?:tien|chuyen khoan)|tien vao|\\bcredited\\b|\\b(?:money|payment|funds|credit) received\\b|\\breceived (?:money|payment|funds|credit)\\b|credit entry")
     private val debit = Regex("ghi no|bao no|tien ra|da thanh toan|thanh toan thanh cong|payment successful|\\bpaid\\b|\\bpurchase\\b|\\bdebited\\b|chi tieu|rut tien|da chuyen|chuyen tien thanh cong")
     private val activity = Regex("giao dich|bien dong|transaction|ghi [cn]o|bao [cn]o|nhan tien|chuyen tien|thanh toan|chi tieu|rut tien|credited|debited|payment|paid|purchase|received|refund|hoan tien|\\b(?:ps|tk)\\b")
@@ -71,7 +96,7 @@ object GenericNotificationParser {
             return if(com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(input))
                 fail(ParseStatus.AMBIGUOUS,"ORDER_REQUIRES_REVIEW") else fail(ParseStatus.UNSUPPORTED,"ORDER_NO_MONEY_EVIDENCE")
         if(input.groupSummary || !CapturePolicy.mayStore(input)) return fail(ParseStatus.UNSUPPORTED,"NON_TRANSACTION")
-        val text = normalize(input.rawText)
+        val text = input.normalizedText
         if(text.length > 4096) return fail(ParseStatus.UNSUPPORTED,"GENERIC_CONTENT_TOO_LONG")
         if(foreignCurrency.containsMatchIn(text) || summary.containsMatchIn(text))
             return fail(ParseStatus.AMBIGUOUS,"GENERIC_CURRENCY_OR_SUMMARY")
@@ -139,7 +164,7 @@ object GenericNotificationParser {
             return fail(ParseStatus.AMBIGUOUS,"CARD_PAYMENT_PURPOSE_UNCLEAR")
         return ParseResult.Success(Transaction(source = input.source,accountType = source.accountType,accountIdentifier = source.packageName,
             transactionTime = input.receivedAt,direction = if(type == TransactionType.EXPENSE) Direction.DEBIT else Direction.CREDIT,
-            amount = amount,description = input.rawText.take(500),rawText = input.rawText,parserVersion = VERSION,
+            amount = amount,description = extractMerchantOrDescription(input.rawText),rawText = input.rawText,parserVersion = VERSION,
             createdAt = input.receivedAt,timestampOrigin = TimestampOrigin.RECEIVED_FALLBACK,recognizedType = type))
     }
     private fun fail(status: ParseStatus,reason: String) = ParseResult.Failure(status,reason)

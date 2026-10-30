@@ -45,10 +45,12 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
     val preferences = remember(context) { context.getSharedPreferences(ListenerHealth.PREFERENCES, android.content.Context.MODE_PRIVATE) }
     var lastConnected by remember { mutableLongStateOf(preferences.getLong(ListenerHealth.CONNECTED,0)) }
     var lastInterrupted by remember { mutableLongStateOf(preferences.getLong(ListenerHealth.INTERRUPTED,0)) }
+    var lastRedacted by remember { mutableLongStateOf(preferences.getLong(ListenerHealth.SENSITIVE_REDACTED,0)) }
     DisposableEffect(preferences) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs,_ ->
             lastConnected = prefs.getLong(ListenerHealth.CONNECTED,0)
             lastInterrupted = prefs.getLong(ListenerHealth.INTERRUPTED,0)
+            lastRedacted = prefs.getLong(ListenerHealth.SENSITIVE_REDACTED,0)
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -81,6 +83,9 @@ internal fun CaptureHealthScreen(vm: IngestionViewModel,hasAccess: () -> Boolean
             if(waiting > 0 || details) Text(tr(R.string.compat_intake_waiting,waiting))
             if(quarantined > 0) Text(com.hipeteam.autoledger.i18n.AppText.quantity(R.plurals.capture_quarantined,quarantined),color = MaterialTheme.colorScheme.error)
             if(orderDecisionFailed) Text(tr(R.string.order_decision_failed),color = MaterialTheme.colorScheme.error)
+            if(lastRedacted > 0) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Text(tr(R.string.capture_sensitive_redacted),modifier = Modifier.padding(12.dp),color = MaterialTheme.colorScheme.onErrorContainer,style = MaterialTheme.typography.bodySmall)
+            }
             if(!access) OutlinedButton(onClick = openAccess) { Text(tr(R.string.ui_mo_cai_at_quyen)) }
             if(details) {
                 Text(tr(R.string.capture_connected_at,timestamp(lastConnected)))

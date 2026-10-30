@@ -46,8 +46,8 @@ android {
         applicationId = "com.hipeteam.autoledger"
         minSdk = 33
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.0.14"
+        versionCode = 17
+        versionName = "1.0.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

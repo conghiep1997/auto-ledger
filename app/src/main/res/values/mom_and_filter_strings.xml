@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mom_expense_increase">Chi tiêu tăng %1$d%% (+%2$s) so với kỳ trước</string>
+    <string name="mom_expense_decrease">Chi tiêu giảm %1$d%% (-%2$s) so với kỳ trước</string>
+    <string name="mom_expense_equal">Chi tiêu tương đương so với kỳ trước</string>
+    <string name="mom_no_previous_data">Kỳ trước chưa có dữ liệu chi tiêu để so sánh</string>
+    <string name="filter_amount_title">Khoảng số tiền</string>
+    <string name="filter_amount_min">Từ số tiền (₫)</string>
+    <string name="filter_amount_max">Đến số tiền (₫)</string>
+    <string name="filter_amount_all">Tất cả</string>
+    <string name="filter_amount_under_100k">&lt; 100k</string>
+    <string name="filter_amount_100k_500k">100k – 500k</string>
+    <string name="filter_amount_500k_2m">500k – 2tr</string>
+    <string name="filter_amount_over_2m">&gt; 2tr</string>
+    <string name="period_last_month">Tháng trước</string>
+</resources>

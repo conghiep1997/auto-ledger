@@ -20,7 +20,7 @@ object DefaultCategories {
         "FAMILY" to "Gia đình", "PERSONAL" to "Chăm sóc cá nhân", "TRAVEL" to "Du lịch",
         "GIFTS" to "Quà tặng", "SALARY" to "Lương", "BONUS" to "Thưởng",
         "FREELANCE" to "Làm thêm / kinh doanh", "INVESTMENT" to "Lãi / đầu tư",
-        "WITHDRAWAL" to "Rút tiền", "TRANSFER" to "Chuyển khoản", "OTHER" to "Khác")
+        "WITHDRAWAL" to "Rút tiền mặt", "TRANSFER" to "Chuyển nội bộ", "OTHER" to "Khác")
         .map { CategoryEntity(it.first, it.second, isDefault = true) }
 
     val expenseIds = listOf("FOOD","GROCERIES","TRANSPORT","WITHDRAWAL","SHOPPING","BILLS","HOUSING",

@@ -93,7 +93,7 @@ abstract class BackupContractTest {
     private lateinit var backup: EncryptedBackup
     private fun password() = "synthetic-passphrase-only".toCharArray()
     private fun sample(key: String) = NotificationInput("test.bank",key,1,Instant.EPOCH,TransactionSource.TPBANK,
-        title = "Synthetic private title",text = "Unclear synthetic financial evidence")
+        title = "Synthetic private title",text = "Unclear synthetic financial evidence +50.000 VND")
     @Before fun setup() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context(),AutoLedgerDatabase::class.java).build()
         notifications = NotificationRepository(db); settings = SettingsRepository(context()); settings.reset()
