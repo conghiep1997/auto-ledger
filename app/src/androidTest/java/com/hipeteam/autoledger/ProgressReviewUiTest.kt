@@ -161,7 +161,7 @@ class ProgressReviewUiTest {
         compose.onNodeWithText(tr(R.string.ui_mui_gio, ""),substring = true).performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).assertCountEquals(0)
         compose.onNodeWithText(tr(R.string.ui_mui_gio_bao_cao)+":",substring = true).performClick()
-        compose.onNodeWithText("UTC (UTCZ)",substring = true).performScrollTo().performClick()
+        compose.onNode(hasText("UTC (UTCZ)")).performScrollTo().performClick()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText(tr(R.string.ui_mui_gio_bao_cao)+": UTC (UTCZ)").assertExists()
         compose.onNodeWithText(tr(R.string.ui_luu)).performClick()

@@ -21,10 +21,20 @@ import org.robolectric.annotation.GraphicsMode
 class CatalogUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as AutoLedgerApplication
+    private var originalZone: String? = null
+
+    @Before fun saveOriginalZone() {
+        originalZone = kotlinx.coroutines.runBlocking { app.settings.reportingZone.first() }
+    }
 
     @After fun close() {
         val application = app
         compose.activityRule.scenario.close()
+        originalZone?.let { zone ->
+            kotlinx.coroutines.runBlocking {
+                if (application.settings.reportingZone.first() != zone) application.settings.setZone(zone)
+            }
+        }
         application.appScope.cancel(); application.database.close()
     }
 
@@ -173,7 +183,7 @@ class CatalogUiTest {
         compose.onNodeWithText(tr(R.string.ui_mui_gio, ""),substring = true).performScrollTo().performClick()
         compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).assertCountEquals(0)
         compose.onNodeWithText(tr(R.string.ui_mui_gio_bao_cao)+":",substring = true).performClick()
-        compose.onNodeWithText("UTC (UTCZ)",substring = true).performScrollTo().performClick()
+        compose.onNode(hasText("UTC (UTCZ)")).performScrollTo().performClick()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText(tr(R.string.ui_mui_gio_bao_cao)+": UTC (UTCZ)").assertExists()
         compose.onNodeWithText(tr(R.string.ui_luu)).performClick()
