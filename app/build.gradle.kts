@@ -105,6 +105,11 @@ tasks.matching { it.name == "validateSigningRelease" }.configureEach {
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+// Unit and Android tests do not use KSP processors; disabling them saves CI build time and avoids headless worker issues.
+tasks.matching { it.name.startsWith("ksp") && (it.name.contains("UnitTest") || it.name.contains("AndroidTest")) }.configureEach {
+    enabled = false
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
         val buildTypeSuffix = android.buildTypes.getByName(requireNotNull(variant.buildType)).versionNameSuffix.orEmpty()

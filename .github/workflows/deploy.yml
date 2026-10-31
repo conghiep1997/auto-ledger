@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: autoledger-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -51,11 +51,11 @@ jobs:
             echo "Using release keystore from GitHub Secrets..."
             echo "$KEYSTORE_BASE64" | base64 --decode > .android-local/autoledger-release.p12
             cat <<EOF > .android-local/release-signing.properties
-          storeFile=.android-local/autoledger-release.p12
-          storePassword=${KEYSTORE_PASSWORD}
-          keyAlias=${KEY_ALIAS:-autoledger}
-          keyPassword=${KEYSTORE_PASSWORD}
-          EOF
+storeFile=.android-local/autoledger-release.p12
+storePassword=${KEYSTORE_PASSWORD}
+keyAlias=${KEY_ALIAS:-autoledger}
+keyPassword=${KEYSTORE_PASSWORD}
+EOF
           else
             echo "No keystore secret provided, generating CI release signing key..."
             python scripts/setup-release-signing.py
@@ -63,6 +63,13 @@ jobs:
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Upload Test Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
 
       - name: Get Version
         id: get_version
