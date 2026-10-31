@@ -50,12 +50,8 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "Using release keystore from GitHub Secrets..."
             echo "$KEYSTORE_BASE64" | base64 --decode > .android-local/autoledger-release.p12
-            cat <<EOF > .android-local/release-signing.properties
-storeFile=.android-local/autoledger-release.p12
-storePassword=${KEYSTORE_PASSWORD}
-keyAlias=${KEY_ALIAS:-autoledger}
-keyPassword=${KEYSTORE_PASSWORD}
-EOF
+            printf "storeFile=.android-local/autoledger-release.p12\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+              "$KEYSTORE_PASSWORD" "${KEY_ALIAS:-autoledger}" "$KEYSTORE_PASSWORD" > .android-local/release-signing.properties
           else
             echo "No keystore secret provided, generating CI release signing key..."
             python scripts/setup-release-signing.py
