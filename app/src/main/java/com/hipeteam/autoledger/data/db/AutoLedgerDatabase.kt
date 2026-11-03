@@ -153,6 +153,15 @@ interface LedgerDao {
         INNER JOIN transaction_raw_links l ON l.rawId = r.id
         WHERE l.transactionId = transactions.id ORDER BY r.id DESC LIMIT 1),'')
         WHERE id IN (:ids)""") suspend fun refreshEvidenceText(ids: List<Long>)
+    @Query("""UPDATE transactions SET status = 'IGNORED', updatedAt = :now
+        WHERE direction = 'CREDIT' AND status = 'ACTIVE'
+        AND (LOWER(description) LIKE '%chuyen luong%' OR LOWER(description) LIKE '%chuyển lương%'
+             OR LOWER(description) LIKE '%nhan luong%' OR LOWER(description) LIKE '%nhận lương%'
+             OR LOWER(description) LIKE '%tra luong%' OR LOWER(description) LIKE '%trả lương%'
+             OR LOWER(description) LIKE '%thanh toan luong%' OR LOWER(description) LIKE '%thanh toán lương%'
+             OR LOWER(description) LIKE '%tien luong%' OR LOWER(description) LIKE '%tiền lương%'
+             OR LOWER(description) LIKE '%tam ung luong%' OR LOWER(description) LIKE '%tạm ứng lương%')""")
+    suspend fun hideSalaryIncome(now: Long)
     @Query("""
         SELECT CASE WHEN l.kind = 'INTERNAL_TRANSFER' THEN 'TRANSFER' ELSE COALESCE(t.typeOverride, t.parsedType) END AS type, SUM(t.amount) AS total
         FROM transactions t LEFT JOIN transfer_links l ON l.transactionId = t.id

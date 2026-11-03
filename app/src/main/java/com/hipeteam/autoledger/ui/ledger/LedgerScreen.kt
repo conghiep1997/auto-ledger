@@ -506,7 +506,7 @@ internal fun TransactionRow(t: TransactionSummary,categories: List<CategoryEntit
 
 
 
-@OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class,androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 @Composable
 
@@ -608,6 +608,17 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
 
                 },label = { Text(tr(R.string.ui_chua_phan_loai)) })
 
+                if(filter.category.isNotBlank() && filter.category != "__UNCATEGORIZED__") {
+                    val catName = categories.find { it.id == filter.category }?.let(::categoryLabel) ?: filter.category
+                    FilterChip(selected = true,onClick = { vm.setFilter(filter.copy(category = "",page = 0)) },
+                        label = { Text(catName) },trailingIcon = { LedgerIcon(LedgerSymbol.CLOSE, Modifier.size(14.dp)) })
+                }
+                if(filter.account.isNotBlank()) {
+                    val accName = accounts.values.firstOrNull { it.key == filter.account }?.let { accountLabel(it,extendedSources,sources) } ?: filter.account
+                    FilterChip(selected = true,onClick = { vm.setFilter(filter.copy(account = "",page = 0)) },
+                        label = { Text(accName) },trailingIcon = { LedgerIcon(LedgerSymbol.CLOSE, Modifier.size(14.dp)) })
+                }
+
                 if(filter.start != Long.MIN_VALUE || filter.end != Long.MAX_VALUE) {
 
                     val df = DateTimeFormatter.ofPattern("dd/MM", com.hipeteam.autoledger.i18n.AppText.locale())
@@ -690,12 +701,31 @@ internal fun HistoryScreen(vm: LedgerViewModel,capture: IngestionViewModel,onAdd
 
         rows.groupBy { Instant.ofEpochMilli(it.transactionTime).atZone(timezone).toLocalDate() }.forEach { (day,transactions) ->
 
-            item(key = "day-$day") {
+            stickyHeader(key = "day-$day") {
+                val totalDayExpense = transactions.filter { it.type == "EXPENSE" && it.status == "ACTIVE" }.sumOf { it.amount }
+                val totalDayIncome = transactions.filter { it.type in listOf("INCOME","REFUND") && it.status == "ACTIVE" }.sumOf { it.amount }
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(day.format(dayFormatter),style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!hidden && (totalDayExpense > 0 || totalDayIncome > 0)) {
+                        val parts = listOfNotNull(
+                            if (totalDayExpense > 0) tr(R.string.ui_chi_tieu) + ": −" + money(totalDayExpense) else null,
+                            if (totalDayIncome > 0) tr(R.string.ui_thu_nhap) + ": +" + money(totalDayIncome) else null
+                        )
+                        val daySpendText = parts.joinToString(" · ")
+                        val textColor = when {
+                            totalDayExpense > 0 && totalDayIncome > 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+                            totalDayExpense > 0 -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.secondary
+                        }
+                        Text(daySpendText, style = MaterialTheme.typography.labelMedium, color = textColor)
 
-                Text(day.format(dayFormatter),style = MaterialTheme.typography.titleSmall,
-
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(top = 8.dp))
-
+                    }
+                }
             }
 
             items(transactions,key = { it.id }) { t -> TransactionRow(t,categories,zone,extendedSources) { vm.open(t.id) } }

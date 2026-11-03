@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeriod,line: Boolean,compact: Boolean = false,onHistory: (TimeBucket,String) -> Unit) {
+internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeriod,line: Boolean,compact: Boolean = false,onToggleView: (() -> Unit)? = null,onHistory: (TimeBucket,String) -> Unit) {
     var selected by rememberSaveable(points.map { it.interval },line) { mutableIntStateOf(-1) }
     var dragging by remember { mutableStateOf(false) }
     val incomeColor = MaterialTheme.colorScheme.secondary
@@ -48,9 +48,16 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
     val axisTextStyle = MaterialTheme.typography.labelSmall
     val reportingZone = remember(zone) { ZoneId.of(zone) }
     fun label(point: ChartPoint) = shortFormat.format(Instant.ofEpochMilli(point.interval.start).atZone(reportingZone))
-    Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp),colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr(if(line) R.string.trend_line_title else R.string.trend_bar_title),style = MaterialTheme.typography.titleMedium)
+    Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(if(line) R.string.trend_line_title else R.string.trend_bar_title),style = MaterialTheme.typography.titleMedium)
+                if(onToggleView != null) {
+                    TextButton(onClick = onToggleView, modifier = Modifier.testTag("trend-toggle-view")) {
+                        Text(tr(R.string.trend_view_calendar))
+                    }
+                }
+            }
             if(!compact) Text(tr(R.string.trend_gross_help),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
             if(points.isEmpty() || points.all { it.income == 0L && it.expense == 0L && it.refund == 0L }) {
                 EmptyTrendPlot(gridColor)
@@ -80,7 +87,7 @@ internal fun TrendChart(points: List<ChartPoint>,zone: String,period: ReportPeri
                         }
                     }
                     Column(Modifier.horizontalScroll(scroll)) {
-                        Canvas(Modifier.width(plotWidth).height(180.dp).testTag("trend-data-plot").clearAndSetSemantics {}
+                        Canvas(Modifier.width(plotWidth).height(180.dp).testTag("trend-data-plot").semantics { contentDescription = tr(if(line) R.string.trend_line_title else R.string.trend_bar_title) }
                             .pointerInput(points) { detectTapGestures { offset -> selected = (offset.x/size.width*points.size).toInt().coerceIn(0,points.lastIndex) } }
                             .pointerInput(points) { detectDragGesturesAfterLongPress(onDragStart = { dragging = true },
                                 onDragEnd = { dragging = false },onDragCancel = { dragging = false }) { change,_ ->

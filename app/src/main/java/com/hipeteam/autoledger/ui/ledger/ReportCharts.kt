@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.hipeteam.autoledger.data.db.CategoryEntity
 import com.hipeteam.autoledger.data.db.CategoryTotal
@@ -32,7 +33,7 @@ import com.hipeteam.autoledger.transaction.model.AccountingTotals
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<CategoryEntity>, totals: AccountingTotals?,compact: Boolean = false) {
+internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<CategoryEntity>, totals: AccountingTotals?,compact: Boolean = false,onCategoryHistory: ((String) -> Unit)? = null) {
     var refunds by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -43,8 +44,8 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
     fun sliceColor(category: String?): Color = categoryColor(category)
     val chosen = rows.find { (it.category ?: "__UNCATEGORIZED__") == selected }
     val name: (CategoryTotal) -> String = { row -> categories.find { it.id == row.category }?.let(::categoryLabel) ?: tr(R.string.ui_chua_phan_loai) }
-    Card(Modifier.fillMaxWidth(),shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Card(Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr(R.string.ui_phan_bo_theo_danh_muc), style = MaterialTheme.typography.titleMedium)
             if(!compact) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !refunds, onClick = { refunds = false; selected = null }, label = { Text(tr(R.string.ui_chi_tieu)) })
@@ -56,7 +57,11 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
             val amountFits = textMeasurer.measure(AnnotatedString(centerAmount),style = MaterialTheme.typography.titleLarge).size.width <= with(density) { 140.dp.toPx() }
             Box(Modifier.fillMaxWidth().height(if(compact) 208.dp else 224.dp), contentAlignment = Alignment.Center) {
                 val track = MaterialTheme.colorScheme.surfaceContainerHighest
-                Canvas(Modifier.size(196.dp).testTag("category-donut").clearAndSetSemantics {}) {
+                val chartDescription = if (rows.isEmpty()) tr(R.string.ui_chua_co_chi_tieu_trong_thang) else rows.take(3).joinToString("; ") { row ->
+                    val pct = if (denominator > 0L) (row.total.toDouble() / denominator * 100).toInt() else 0
+                    "${name(row)}: $pct%"
+                }
+                Canvas(Modifier.size(196.dp).testTag("category-donut").semantics { contentDescription = chartDescription }) {
                     val stroke = 22.dp.toPx()
                     val inset = stroke / 2
                     val arcSize = Size(size.width - stroke, size.height - stroke)
@@ -108,6 +113,11 @@ internal fun CategoryChart(groups: List<CategoryTotal>, categories: List<Categor
                                 Text(money(row.total),style = MaterialTheme.typography.titleSmall)
                                 if(!largeText) LinearProgressIndicator(progress = { (percentage/100).toFloat().coerceIn(0f,1f) },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),color = sliceColor(row.category),trackColor = sliceColor(row.category).copy(alpha = .10f))
+                            }
+                            if (onCategoryHistory != null && chosen == row) {
+                                IconButton(onClick = { onCategoryHistory(key) },modifier = Modifier.size(36.dp).semantics { contentDescription = tr(R.string.ui_xem_tat_ca) }) {
+                                    LedgerIcon(LedgerSymbol.RIGHT,Modifier.size(18.dp),color = MaterialTheme.colorScheme.primary)
+                                }
                             }
 
                         }

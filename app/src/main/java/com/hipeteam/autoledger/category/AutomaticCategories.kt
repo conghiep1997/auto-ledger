@@ -7,7 +7,7 @@ import java.util.Locale
 object AutomaticCategories {
     private val marks = Regex("\\p{M}+")
     private val spaces = Regex("\\s+")
-    private fun normalize(value: String) = spaces.replace(marks.replace(Normalizer.normalize(value,Normalizer.Form.NFD),"")
+    fun normalize(value: String) = spaces.replace(marks.replace(Normalizer.normalize(value,Normalizer.Form.NFD),"")
         .replace('đ','d').replace('Đ','D').lowercase(Locale.ROOT)," ").trim()
     private fun terms(vararg words: String) = words.map { Regex("(?<![a-z0-9])${Regex.escape(it)}(?![a-z0-9])") }
     private val expense = listOf(
@@ -22,11 +22,17 @@ object AutomaticCategories {
         "ENTERTAINMENT" to terms("netflix","spotify","cinema","rap phim"),
         "TRAVEL" to terms("ve may bay","flight ticket","khach san","hotel booking")
     )
+    private val salaryTerms = terms("salary","payroll","tra luong","thanh toan luong","chuyen luong","nhan luong","tien luong","tam ung luong")
     private val income = listOf(
-        "SALARY" to terms("salary","payroll","tra luong","thanh toan luong"),
+        "SALARY" to salaryTerms,
         "BONUS" to terms("tien thuong","annual bonus","performance bonus"),
         "INVESTMENT" to terms("lai tiet kiem","lai tien gui","deposit interest","dividend","co tuc")
     )
+    fun isSalaryText(description: String?): Boolean {
+        if (description.isNullOrBlank() || description.length > 4096) return false
+        val text = normalize(description)
+        return salaryTerms.any { it.containsMatchIn(text) }
+    }
     fun category(description: String?,type: String): String? {
         if(description.isNullOrBlank() || description.length > 4096) return null
         val options = when(type) { "EXPENSE","REFUND" -> expense; "INCOME" -> income; else -> return null }

@@ -5,11 +5,13 @@ import org.json.JSONObject
 import java.time.YearMonth
 
 data class LedgerSelection(val month: String? = null, val filter: HistoryFilter = HistoryFilter(),
-    val period: String = "MONTH",val anchor: String? = null,val customEnd: String? = null) {
+    val period: String = "MONTH",val anchor: String? = null,val customEnd: String? = null,
+    val savedAt: Long = 0L) {
     fun encode(): String = JSONObject().put("month",month).put("source",filter.source)
         .put("type",filter.type).put("category",filter.category).put("status",filter.status)
         .put("search",filter.search).put("start",filter.start).put("end",filter.end)
-        .put("page",filter.page).put("account",filter.account).put("period",period).put("anchor",anchor).put("customEnd",customEnd).toString()
+        .put("page",filter.page).put("account",filter.account).put("period",period).put("anchor",anchor).put("customEnd",customEnd)
+        .put("savedAt",savedAt).toString()
 
     companion object {
         fun decode(value: String?): LedgerSelection = try {
@@ -30,7 +32,8 @@ data class LedgerSelection(val month: String? = null, val filter: HistoryFilter 
                 val anchor = json.optString("anchor").takeIf { it.isNotBlank() && it != "null" }?.also { java.time.LocalDate.parse(it) }
                 val end = json.optString("customEnd").takeIf { it.isNotBlank() && it != "null" }?.also { java.time.LocalDate.parse(it) }
                 if(period == "CUSTOM") require(anchor != null && end != null && anchor <= end)
-                LedgerSelection(month,filter,period,anchor,end)
+                val savedAt = json.optLong("savedAt", 0L)
+                LedgerSelection(month,filter,period,anchor,end,savedAt)
             }
         } catch (_: Exception) { LedgerSelection() }
     }

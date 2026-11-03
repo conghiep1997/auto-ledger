@@ -59,7 +59,7 @@ class LedgerRepository(private val db: AutoLedgerDatabase,private val snapshotDi
     suspend fun createManual(draftId: String, entry: ManualEntry): Long = db.withTransaction {
         UUID.fromString(draftId)
         ManualEntryValues.validate(entry)
-        require(entry.type in listOf("INCOME","EXPENSE","REFUND"))
+        require(entry.type in listOf("INCOME","EXPENSE","REFUND","TRANSFER"))
         require(entry.category.isNullOrEmpty() || dao.category(entry.category)?.enabled == true)
         val identity = "standalone:$draftId"
         dao.byIdentity(identity)?.let { return@withTransaction it.id }

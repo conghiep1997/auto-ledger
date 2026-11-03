@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
     val extended by capture.extendedSources.collectAsStateWithLifecycle()
     val sources by capture.sources.collectAsStateWithLifecycle()
     val state by vm.accountReadState.collectAsStateWithLifecycle()
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
     var history by rememberSaveable { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -58,13 +60,15 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
                 Text(tr(R.string.accounts_empty))
             }
             items(state.values,key = { it.key }) { account ->
-                Card(onClick = { vm.setFilter(HistoryFilter(account = account.key)); if(onOpenHistory != null) onOpenHistory() else history = true },modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(accountLabel(account,extended,sources),style = MaterialTheme.typography.titleMedium)
-                        Text(tr(R.string.account_transaction_count,account.count.toString()))
-                        TextButton(onClick = { reconciling = account.key }) { Text(tr(R.string.trust_reconcile)) }
-                    }
-                }
+                AccountCard(
+                    account = account,
+                    extended = extended,
+                    sources = sources,
+                    vm = vm,
+                    hidden = hidden,
+                    onClick = { vm.setFilter(HistoryFilter(account = account.key)); if(onOpenHistory != null) onOpenHistory() else history = true },
+                    onReconcile = { reconciling = account.key }
+                )
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -73,5 +77,36 @@ internal fun AccountsScreen(vm: LedgerViewModel,capture: IngestionViewModel,show
     reconciling?.let { key ->
         val label = state.values.firstOrNull { it.key == key }?.let { accountLabel(it,extended,sources) } ?: key
         AccountReconcileDialog(key,label,vm) { reconciling = null; vm.dismissDialog(LedgerDialog.RECONCILE) }
+    }
+}
+
+@Composable
+private fun AccountCard(
+    account: AccountOverview,
+    extended: List<com.hipeteam.autoledger.source.ExtendedSource>,
+    sources: Map<com.hipeteam.autoledger.source.TransactionSource, String>,
+    vm: LedgerViewModel,
+    hidden: Boolean,
+    onClick: () -> Unit,
+    onReconcile: () -> Unit
+) {
+    val cutoff = remember(account.key) { System.currentTimeMillis() }
+    val checkpointState by remember(account.key) { vm.checkpoint(account.key) }.collectAsStateWithLifecycle(initialValue = null)
+    val balanceState by remember(checkpointState, cutoff) {
+        checkpointState?.let { vm.accountBalance(it, cutoff) } ?: kotlinx.coroutines.flow.flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(accountLabel(account, extended, sources), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (balanceState != null) {
+                    val balText = if (hidden) "••••••" else money(balanceState!!)
+                    Text(balText, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Text(tr(R.string.account_transaction_count, account.count.toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onReconcile) { Text(tr(R.string.trust_reconcile)) }
+        }
     }
 }

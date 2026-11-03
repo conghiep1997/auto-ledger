@@ -42,6 +42,11 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     }
     private val dao = db.ledgerDao()
     private val orderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    init {
+        orderScope.launch {
+            try { dao.hideSalaryIncome(Instant.now().toEpochMilli()) } catch (_: Exception) {}
+        }
+    }
     private val orderJobs = java.util.concurrent.ConcurrentHashMap<Long,Job>()
     private val mutableOrderDecisionFailed = MutableStateFlow(false)
     val orderDecisionFailed = mutableOrderDecisionFailed.asStateFlow()
@@ -274,21 +279,27 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                     val linked = dao.linkedTransaction(raw.id)
                     val referenced = dao.byIdentity(identity)
                     val previous = linked ?: referenced
+                    val isSalary = result.transaction.direction == com.hipeteam.autoledger.transaction.model.Direction.CREDIT &&
+                        (com.hipeteam.autoledger.category.AutomaticCategories.isSalaryText(result.transaction.description) ||
+                         com.hipeteam.autoledger.category.AutomaticCategories.isSalaryText(result.transaction.rawText))
                     val matched = com.hipeteam.autoledger.category.CategoryRules.category(input.source.name,
                         result.transaction.description, dao.enabledRules()) ?: result.transaction.category
                         ?: com.hipeteam.autoledger.category.AutomaticCategories.category(result.transaction.description,result.transaction.type.name)
                     val derived = previous?.category?.takeIf { dao.category(it)?.enabled == false }
                         ?: matched?.takeIf { dao.category(it)?.enabled != false }
-                    val fresh = TransactionEntity.from(result.transaction, previous?.identity ?: identity).copy(category = derived,sourcePackage = input.packageName)
+                        ?: if (isSalary) "SALARY" else null
+                    val freshStatus = if (isSalary) "IGNORED" else "ACTIVE"
+                    val fresh = TransactionEntity.from(result.transaction, previous?.identity ?: identity).copy(category = derived,sourcePackage = input.packageName,status = freshStatus)
                     if (hasIdentityConflict(linked, referenced, fresh)) {
                         status = "AMBIGUOUS"
                         reason = "IDENTITY_OR_RELATION_CHANGED_REVIEW"
                     } else {
                         val id = if (previous == null) dao.insertTransaction(fresh) else {
+                            val updatedStatus = if (isSalary && previous.status == "ACTIVE") "IGNORED" else previous.status
                             dao.updateTransaction(fresh.copy(id = previous.id, createdAt = previous.createdAt,
                                 updatedAt = Instant.now().toEpochMilli(),
                                 typeOverride = previous.typeOverride, categoryOverride = previous.categoryOverride,
-                                descriptionOverride = previous.descriptionOverride, status = previous.status,
+                                descriptionOverride = previous.descriptionOverride, status = updatedStatus,
                                 bookingState = previous.bookingState))
                             previous.id
                         }

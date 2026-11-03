@@ -253,4 +253,7 @@
     <string name="rule_hidden_category">"Paused because this category is hidden. Enable the category to resume using this rule."</string>
     <string name="category_hidden_selected">"Retained category: %1$s (hidden)"</string>
     <string name="type_internal_transfer">Internal transfer</string>
+    <string name="summary_net_cash_flow">"Net cash flow"</string>
+    <string name="summary_surplus">"Surplus"</string>
+    <string name="summary_deficit">"Deficit"</string>
 </resources>

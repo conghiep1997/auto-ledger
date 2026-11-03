@@ -265,6 +265,121 @@ class LedgerUiTest {
             Assert.assertTrue(app.database.ledgerDao().evidenceRecords(rows.single().id).isEmpty())
         }
     }
+    @Test fun staleSavedMonthDefaultsToCurrentMonthOnColdStart() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val currentZone = java.time.ZoneId.of("Asia/Ho_Chi_Minh")
+        val currentMonth = java.time.YearMonth.now(currentZone)
+        kotlinx.coroutines.runBlocking {
+            val pastSelection = com.hipeteam.autoledger.settings.LedgerSelection(
+                month = "2026-10",
+                period = "MONTH",
+                anchor = "2026-10-01",
+                savedAt = System.currentTimeMillis() - 86400_000L
+            )
+            app.settings.saveLedgerSelection(pastSelection)
+        }
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) {
+            val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+            vm.month.value == currentMonth && vm.range.value.date == java.time.LocalDate.now(currentZone)
+        }
+    }
+
+    @Test fun salaryIncomeWithChuyenLuongIsIgnoredAndExcludedFromReportIncome() {
+        val app = compose.activity.application as AutoLedgerApplication
+                val salaryRaw = """(TPBank): 03/11/26;07:30
+TK: 00012345678
+PS: +25,000,000VND
+SD: 30,000,000VND
+SD KHA DUNG: 30,000,000VND
+ND: CTY ABC CHUYEN LUONG THANG 10
+SO GD: FT263080001"""
+        val input = com.hipeteam.autoledger.notification.NotificationInput("test.tpbank","salary-key",1,java.time.Instant.now(),
+            com.hipeteam.autoledger.source.TransactionSource.TPBANK,title = "TPBank",text = salaryRaw)
+        kotlinx.coroutines.runBlocking {
+            app.notifications.clearAll()
+            app.notifications.ingest(input)
+        }
+        compose.waitUntil(10000) {
+            val transactions = runBlocking { app.database.ledgerDao().observeTransactions(10).first() }
+            transactions.isNotEmpty()
+        }
+        val transactions = runBlocking { app.database.ledgerDao().observeTransactions(10).first() }
+        val salaryTx = transactions.first { it.description?.contains("CHUYEN LUONG") == true }
+        Assert.assertEquals("IGNORED", salaryTx.status)
+        Assert.assertEquals("SALARY", salaryTx.category)
+        val bounds = com.hipeteam.autoledger.ui.ledger.LedgerViewModel.bounds(java.time.YearMonth.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
+        val totals = runBlocking { app.database.ledgerDao().monthTotals(bounds.first, bounds.second).first() }
+        val incomeTotal = totals.firstOrNull { it.type == "INCOME" }?.total ?: 0L
+        Assert.assertEquals(0L, incomeTotal)
+    }
+
+    @Test fun monthCalendarChartRendersDaysAndSelectsDayToViewTransactions() {
+        val date = java.time.LocalDate.of(2026, 11, 3)
+        val zone = "Asia/Ho_Chi_Minh"
+        val startMilli = date.atStartOfDay(java.time.ZoneId.of(zone)).toInstant().toEpochMilli()
+        val endMilli = date.plusDays(1).atStartOfDay(java.time.ZoneId.of(zone)).toInstant().toEpochMilli()
+        val points = listOf(
+            com.hipeteam.autoledger.data.repository.ChartPoint(
+                interval = com.hipeteam.autoledger.data.repository.TimeBucket(startMilli, endMilli),
+                income = 150_000L,
+                expense = 75_000L
+            )
+        )
+        var openedBucket: com.hipeteam.autoledger.data.repository.TimeBucket? = null
+        var openedType: String? = null
+        var toggled = false
+
+        compose.activity.runOnUiThread {
+            compose.activity.setContent {
+                AutoLedgerTheme {
+                    androidx.compose.foundation.layout.Column {
+                        com.hipeteam.autoledger.ui.ledger.MonthCalendarChart(
+                            points = points,
+                            date = date,
+                            zone = zone,
+                            compact = true,
+                            onHistory = { bucket, type ->
+                                openedBucket = bucket
+                                openedType = type
+                            },
+                            onToggleView = { toggled = true }
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("month-calendar-chart").assertIsDisplayed()
+        compose.onNodeWithTag("calendar-day-3").assertIsDisplayed().performClick()
+        compose.onNodeWithText("-75k").assertIsDisplayed()
+        compose.onNodeWithText("+150k").assertIsDisplayed()
+        compose.onNodeWithText("Xem khoản chi").performClick()
+        Assert.assertEquals(startMilli, openedBucket?.start)
+        Assert.assertEquals("EXPENSE", openedType)
+
+        compose.onNodeWithTag("trend-toggle-view").performClick()
+        Assert.assertTrue(toggled)
+    }
+
+    @Test fun dashboardMonthShowsCalendarAndAllowsTogglingToBarChart() {
+        compose.onNodeWithText("Tổng quan", useUnmergedTree = true).performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("month-calendar-chart").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("month-calendar-chart").assertIsDisplayed()
+        compose.onNodeWithTag("trend-toggle-view").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("trend-empty-plot").fetchSemanticsNodes().isNotEmpty() ||
+            compose.onAllNodesWithTag("trend-data-plot").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("trend-toggle-view").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("month-calendar-chart").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("month-calendar-chart").assertIsDisplayed()
+    }
+
     @Test fun hiddenDashboardHasNoAmountsOrChartAndPreferencePersists() {
         val app = compose.activity.application as AutoLedgerApplication
         runBlocking { app.settings.setAmountsHidden(false) }

@@ -171,15 +171,30 @@ class LedgerViewModel(private val ledger: LedgerRepository, private val notifica
         viewModelScope.launch {
             try {
                 val saved = settings.ledgerSelection.first()
+                val currentZone = try { ZoneId.of(settings.reportingZone.first()) } catch (_: Exception) { ZoneId.of("Asia/Ho_Chi_Minh") }
+                val currentMonth = YearMonth.now(currentZone)
+                val today = LocalDate.now(currentZone)
                 if (!selectionEdited) {
-                    saved.month?.let { mutableMonth.value = YearMonth.parse(it) }
-                    if(saved.month != null || saved.anchor != null) mutableRange.value = ReportRange(ReportPeriod.valueOf(saved.period),saved.anchor?.let(LocalDate::parse) ?: month.value.atDay(1),saved.customEnd?.let(LocalDate::parse) ?: month.value.atDay(1))
+                    val isRecentRecreation = saved.savedAt > 0L && (System.currentTimeMillis() - saved.savedAt in 0..120_000L)
+                    val targetMonth = if (isRecentRecreation) {
+                        saved.month?.let { runCatching { YearMonth.parse(it) }.getOrNull() } ?: currentMonth
+                    } else currentMonth
+                    mutableMonth.value = targetMonth
+                    if (saved.period == "CUSTOM" && saved.anchor != null && saved.customEnd != null) {
+                        mutableRange.value = ReportRange(ReportPeriod.CUSTOM, LocalDate.parse(saved.anchor), LocalDate.parse(saved.customEnd))
+                    } else {
+                        val period = runCatching { ReportPeriod.valueOf(saved.period) }.getOrDefault(ReportPeriod.MONTH)
+                        val anchorDate = if (isRecentRecreation && saved.anchor != null) {
+                            runCatching { LocalDate.parse(saved.anchor) }.getOrDefault(today)
+                        } else today
+                        mutableRange.value = ReportRange(period, date = anchorDate, endDate = anchorDate)
+                    }
                     val selectedAccount = saved.filter.account
                     val appAccount = if(!settings.separateCards.first()) ledger.appAccountKey(selectedAccount) else selectedAccount
                     if(!selectionEdited) mutableFilter.value = saved.filter.copy(account = appAccount)
                 }
             } catch (e: CancellationException) { throw e } catch (_: Exception) { mutableMessage.value = tr(R.string.selection_restore_failed) }
-            combine(month,filter,range) { m,f,r -> com.hipeteam.autoledger.settings.LedgerSelection(m.toString(),f,r.period.name,r.date.toString(),r.endDate.toString()) }
+            combine(month,filter,range) { m,f,r -> com.hipeteam.autoledger.settings.LedgerSelection(m.toString(),f,r.period.name,r.date.toString(),r.endDate.toString(),System.currentTimeMillis()) }
                 .distinctUntilChanged().debounce(400).collect { selected ->
                     try { settings.saveLedgerSelection(selected) } catch (e: CancellationException) { throw e } catch (_: Exception) { mutableMessage.value = tr(R.string.selection_save_failed) }
                 }

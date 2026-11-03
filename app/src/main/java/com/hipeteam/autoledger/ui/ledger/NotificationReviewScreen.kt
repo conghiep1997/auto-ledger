@@ -87,8 +87,11 @@ internal fun NotificationReviewScreen(capture: IngestionViewModel,showTitle: Boo
                     Text(if(hidden) tr(R.string.review_hidden_preview) else raw.preview,
                         maxLines = 3,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,style = MaterialTheme.typography.bodyMedium)
                     Text(reviewExplanation(raw.parseStatus,raw.reason,raw.groupSummary),style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { deleting = raw.id },enabled = !busy) { Text(tr(R.string.ui_xoa_thong_bao_goc)) }
-                    Text(if(dismissed) tr(R.string.ui_cham_e_khoi_phuc) else tr(R.string.ui_cham_e_xac_nhan_hoac_bo_qua),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if(dismissed) tr(R.string.ui_cham_e_khoi_phuc) else tr(R.string.ui_cham_e_xac_nhan_hoac_bo_qua),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { deleting = raw.id },enabled = !busy) { Text(tr(R.string.ui_xoa_thong_bao_goc), color = MaterialTheme.colorScheme.error) }
+                    }
+
                 }
             }
         }

@@ -252,4 +252,7 @@
     <string name="rule_hidden_category">"Tạm ngừng áp dụng vì danh mục đã ẩn. Bật lại danh mục để tiếp tục dùng quy tắc."</string>
     <string name="category_hidden_selected">"Danh mục đang giữ: %1$s (đã ẩn)"</string>
     <string name="type_internal_transfer">Chuyển nội bộ</string>
+    <string name="summary_net_cash_flow">"Dòng tiền thuần"</string>
+    <string name="summary_surplus">"Thặng dư"</string>
+    <string name="summary_deficit">"Thâm hụt"</string>
 </resources>

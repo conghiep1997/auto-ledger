@@ -13,4 +13,16 @@
     <string name="trend_previous_point">Previous point</string>
     <string name="trend_next_point">Next point</string>
     <string name="trend_open_history">View transactions at this point</string>
+    <string name="trend_calendar_title">Monthly cash flow calendar</string>
+    <string name="trend_view_calendar">Calendar</string>
+    <string name="trend_view_bar">Bar chart</string>
+    <string name="trend_no_tx_day">No transactions on this day.</string>
+    <string name="cal_mon">Mon</string>
+    <string name="cal_tue">Tue</string>
+    <string name="cal_wed">Wed</string>
+    <string name="cal_thu">Thu</string>
+    <string name="cal_fri">Fri</string>
+    <string name="cal_sat">Sat</string>
+    <string name="cal_sun">Sun</string>
+    <string name="cal_day_cell_desc">Day %1$d: %2$s</string>
 </resources>

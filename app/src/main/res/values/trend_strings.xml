@@ -13,4 +13,16 @@
     <string name="trend_previous_point">Điểm trước</string>
     <string name="trend_next_point">Điểm sau</string>
     <string name="trend_open_history">Xem giao dịch tại điểm này</string>
+    <string name="trend_calendar_title">Lịch thu chi trong tháng</string>
+    <string name="trend_view_calendar">Dạng lịch</string>
+    <string name="trend_view_bar">Dạng cột</string>
+    <string name="trend_no_tx_day">Không có giao dịch trong ngày này.</string>
+    <string name="cal_mon">T2</string>
+    <string name="cal_tue">T3</string>
+    <string name="cal_wed">T4</string>
+    <string name="cal_thu">T5</string>
+    <string name="cal_fri">T6</string>
+    <string name="cal_sat">T7</string>
+    <string name="cal_sun">CN</string>
+    <string name="cal_day_cell_desc">Ngày %1$d: %2$s</string>
 </resources>
