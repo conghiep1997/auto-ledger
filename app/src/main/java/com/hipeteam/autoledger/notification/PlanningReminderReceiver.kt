@@ -21,7 +21,7 @@ class PlanningReminderReceiver : BroadcastReceiver() {
                 if(intent.action == Intent.ACTION_BOOT_COMPLETED) { schedule(context,enabled); return@launch }
                 if(!enabled || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return@launch
                 app.restoreRecovery.await()
-                val zone = ZoneId.of(app.settings.reportingZone.first())
+                val zone = resolveReportingZone(runCatching { app.settings.reportingZone.first() }.getOrNull())
                 val today = LocalDate.now(zone)
                 val plans = app.ledger.planning.recurring.first()
                 val budgets = app.ledger.planning.budgetProgress(YearMonth.from(today),zone).first()
@@ -39,6 +39,10 @@ class PlanningReminderReceiver : BroadcastReceiver() {
     }
     companion object {
         private const val CHANNEL = "planning-reminders"
+
+        internal fun resolveReportingZone(zoneId: String?, fallback: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")): ZoneId =
+            zoneId?.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
+
         fun schedule(context: Context,enabled: Boolean) {
             val alarm = context.getSystemService(AlarmManager::class.java)
             val intent = PendingIntent.getBroadcast(context,6201,Intent(context,PlanningReminderReceiver::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

@@ -64,4 +64,12 @@ class AutoLedgerWidgetTest {
         assertNotNull(view.findViewById(R.id.widget_btn_quick_add))
         assertNotNull(view.findViewById(R.id.widget_btn_open_app))
     }
+
+    @Test
+    fun testResolveReportingZoneFallsBackOnInvalidZoneId() {
+        val valid = com.hipeteam.autoledger.notification.PlanningReminderReceiver.resolveReportingZone("Asia/Tokyo")
+        assertEquals(java.time.ZoneId.of("Asia/Tokyo"), valid)
+        val fallback = com.hipeteam.autoledger.notification.PlanningReminderReceiver.resolveReportingZone("Invalid/Zone_Name")
+        assertEquals(java.time.ZoneId.of("Asia/Ho_Chi_Minh"), fallback)
+    }
 }

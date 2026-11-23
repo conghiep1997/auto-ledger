@@ -49,7 +49,11 @@ class AutoLedgerWidgetProvider : AppWidgetProvider() {
             val app = context.applicationContext as? AutoLedgerApplication ?: return
             app.appScope.launch(Dispatchers.IO) {
                 try {
-                    val zone = ZoneId.systemDefault()
+                    app.restoreRecovery.await()
+                    val zone = com.hipeteam.autoledger.notification.PlanningReminderReceiver.resolveReportingZone(
+                        runCatching { app.settings.reportingZone.first() }.getOrNull(),
+                        ZoneId.systemDefault(),
+                    )
                     val today = LocalDate.now(zone)
                     val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
                     val todayEnd = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
