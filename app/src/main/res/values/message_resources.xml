@@ -4,7 +4,15 @@
         <item>@string/error_category_hidden</item>
         <item>@string/error_group_summary</item>
         <item>@string/error_has_transaction</item>
+        <item>@string/error_manual_amount_bounds</item>
+        <item>@string/error_manual_description_length</item>
+        <item>@string/error_manual_direction</item>
+        <item>@string/error_manual_expense_direction</item>
+        <item>@string/error_manual_income_direction</item>
+        <item>@string/error_manual_invalid_date</item>
         <item>@string/error_manual_revision</item>
+        <item>@string/error_manual_transfer_ownership</item>
+        <item>@string/error_manual_type</item>
         <item>@string/error_no_transaction</item>
         <item>@string/error_processed_reload</item>
         <item>@string/error_raw_deleted</item>

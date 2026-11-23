@@ -53,14 +53,30 @@ object ManualEntryValues {
     }.getOrNull()
 
     fun validate(entry: ManualEntry) {
-        require(entry.type in listOf("INCOME","EXPENSE","REFUND","TRANSFER")) { "Chọn loại giao dịch." }
-        require(entry.direction in listOf("CREDIT","DEBIT")) { "Chọn tiền vào hoặc tiền ra." }
-        require(entry.type !in listOf("INCOME","REFUND") || entry.direction == "CREDIT") { "Khoản thu và hoàn tiền phải là tiền vào." }
-        require(entry.type != "EXPENSE" || entry.direction == "DEBIT") { "Khoản chi phải là tiền ra." }
-        require(entry.type != "TRANSFER" || entry.ownershipConfirmed) { "Xác nhận các tài khoản đều thuộc bạn trước khi chọn chuyển nội bộ." }
-        require(entry.amount > 0L) { "Số tiền phải lớn hơn 0 và nằm trong giới hạn VND." }
-        require(entry.description.length <= 2000) { "Mô tả tối đa 2.000 ký tự." }
+        require(entry.type in listOf("INCOME","EXPENSE","REFUND","TRANSFER")) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_type, "Select a transaction type.")
+        }
+        require(entry.direction in listOf("CREDIT","DEBIT")) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_direction, "Select money in or money out.")
+        }
+        require(entry.type !in listOf("INCOME","REFUND") || entry.direction == "CREDIT") {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_income_direction, "Income and refunds must be money in.")
+        }
+        require(entry.type != "EXPENSE" || entry.direction == "DEBIT") {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_expense_direction, "Expenses must be money out.")
+        }
+        require(entry.type != "TRANSFER" || entry.ownershipConfirmed) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_transfer_ownership, "Confirm that all accounts belong to you before choosing an internal transfer.")
+        }
+        require(entry.amount > 0L) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_amount_bounds, "The amount must be greater than 0 and within the VND limit.")
+        }
+        require(entry.description.length <= 2000) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_description_length, "The description can be at most 2,000 characters.")
+        }
         require(entry.accountName == null || entry.accountName.length <= 80)
-        require(entry.occurredAt == null || entry.occurredAt >= 0L && entry.occurredAt <= 253402300799999L) { "Ngày giao dịch không hợp lệ." }
+        require(entry.occurredAt == null || entry.occurredAt >= 0L && entry.occurredAt <= 253402300799999L) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_invalid_date, "Invalid transaction date.")
+        }
     }
 }

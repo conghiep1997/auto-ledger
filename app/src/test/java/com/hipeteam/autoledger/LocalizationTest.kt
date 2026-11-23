@@ -64,4 +64,41 @@ class LocalizationTest {
             db.close()
         }
     }
+
+    @Test @Config(qualifiers = "en") fun manualEntryValidationMessagesLocalizeToEnglish() {
+        val invalid = com.hipeteam.autoledger.data.repository.ManualEntry("", "DEBIT", 50000L, null, "")
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            com.hipeteam.autoledger.data.repository.ManualEntryValues.validate(invalid)
+        }
+        assertEquals("Select a transaction type.", AppText.localizeMessage(requireNotNull(error.message)))
+    }
+
+    @Test fun noUnapprovedVietnameseStringLiteralsInMainKotlinSources() {
+        val root = listOf(java.io.File("src/main/java"), java.io.File("app/src/main/java")).first { it.exists() }
+        // Only domain parser/matcher files, Room SQL query file, default category DB seed, and language autonym are allowed Vietnamese literals.
+        val allowedFiles = setOf(
+            "Catalog.kt",
+            "AutoLedgerDatabase.kt",
+            "ReviewSuggestions.kt",
+            "MoMoSampleSanitizer.kt",
+            "MonetaryEvidence.kt",
+            "OrderNotificationPolicy.kt",
+            "GenericNotificationParser.kt",
+            "MoMoAmount.kt",
+            "MoMoParser.kt",
+            "VibParser.kt",
+            "InternalTransferMatcher.kt",
+            "SettingsScreen.kt",
+        )
+        val vnLiteral = Regex("\"([^\"]*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđĐÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ][^\"]*)\"")
+        val violations = mutableListOf<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name !in allowedFiles }.forEach { file ->
+            file.readLines(Charsets.UTF_8).forEachIndexed { idx, line ->
+                if (!line.trimStart().startsWith("//") && vnLiteral.containsMatchIn(line)) {
+                    violations += "${file.name}:${idx + 1}: ${line.trim()}"
+                }
+            }
+        }
+        assertTrue("Hardcoded Vietnamese UI strings found:\n" + violations.joinToString("\n"), violations.isEmpty())
+    }
 }

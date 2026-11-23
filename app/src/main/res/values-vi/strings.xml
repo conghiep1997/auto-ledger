@@ -255,4 +255,12 @@
     <string name="summary_net_cash_flow">"Dòng tiền thuần"</string>
     <string name="summary_surplus">"Thặng dư"</string>
     <string name="summary_deficit">"Thâm hụt"</string>
+    <string name="error_manual_type">"Chọn loại giao dịch."</string>
+    <string name="error_manual_direction">"Chọn tiền vào hoặc tiền ra."</string>
+    <string name="error_manual_income_direction">"Khoản thu và hoàn tiền phải là tiền vào."</string>
+    <string name="error_manual_expense_direction">"Khoản chi phải là tiền ra."</string>
+    <string name="error_manual_transfer_ownership">"Xác nhận các tài khoản đều thuộc bạn trước khi chọn chuyển nội bộ."</string>
+    <string name="error_manual_amount_bounds">"Số tiền phải lớn hơn 0 và nằm trong giới hạn VND."</string>
+    <string name="error_manual_description_length">"Mô tả tối đa 2.000 ký tự."</string>
+    <string name="error_manual_invalid_date">"Ngày giao dịch không hợp lệ."</string>
 </resources>
