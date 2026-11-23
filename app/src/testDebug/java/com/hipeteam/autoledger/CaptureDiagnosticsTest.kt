@@ -77,4 +77,16 @@ class CaptureDiagnosticsTest {
         CaptureDiagnostics.clear()
         assertTrue(CaptureDiagnostics.events.value.isEmpty())
     }
+
+    @Test fun safeDiagnosticBufferEnforcesRedactionWithoutLogcatCallback() {
+        val buffer = com.hipeteam.autoledger.diagnostics.SafeDiagnosticBuffer(maxEvents = 5)
+        buffer.record(DiagnosticEvent.WORKER_ERROR, packageName = "com.bank.app",
+            reason = "PROCESSING_LOOP_ERROR", error = IllegalStateException("sensitive 999,000 VND"))
+        val item = JSONObject(buffer.events.value.single())
+        assertEquals("WORKER_ERROR", item.getString("event"))
+        assertEquals("com.bank.app", item.getString("package"))
+        assertEquals("PROCESSING_LOOP_ERROR", item.getString("reason"))
+        assertEquals("IllegalStateException", item.getString("errorClass"))
+        assertFalse(buffer.report().contains("999,000"))
+    }
 }

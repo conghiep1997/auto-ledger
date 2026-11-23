@@ -60,7 +60,10 @@ class TransactionNotificationListener : NotificationListenerService() {
             for (signal in processingSignals) {
                 try { app.restoreRecovery.await(); app.notifications.resumePending() }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_processing_failed) }
+                catch (e: Exception) {
+                    CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "RESUME_PENDING_FAILED", error = e)
+                    app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_processing_failed)
+                }
             }
         }
         scope.launch {
@@ -76,20 +79,29 @@ class TransactionNotificationListener : NotificationListenerService() {
                     sourceGate.configure(selections,::captureArrival)
                     if (active) {
                         try { replayInbox() }
-                        catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed) }
+                        catch (e: Exception) {
+                            CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "REPLAY_INBOX_FAILED", error = e)
+                            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
+                        }
                         retryActive.request()
                         retryActiveNotifications()
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_settings_failed) }
+            catch (e: Exception) {
+                CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "SOURCE_CONFIG_FAILED", error = e)
+                app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_settings_failed)
+            }
         }
         scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(30_000)
                 try { replayInbox(); retryActiveNotifications() }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed) }
+                catch (e: Exception) {
+                    CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "IDLE_RETRY_FAILED", error = e)
+                    app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
+                }
             }
         }
     }
@@ -110,7 +122,8 @@ class TransactionNotificationListener : NotificationListenerService() {
             notifications.forEach(::onNotificationPosted)
             true
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) {
+        catch (e: Exception) {
+            CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "ACTIVE_SCAN_FAILED", error = e)
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_active_failed)
             false
         }
@@ -127,7 +140,10 @@ class TransactionNotificationListener : NotificationListenerService() {
         app.captureConnected.value = false
         app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_disconnected)
         try { requestRebind(ComponentName(this, TransactionNotificationListener::class.java)) }
-        catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_check_access) }
+        catch (e: Exception) {
+            CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "REBIND_REQUEST_FAILED", error = e)
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_check_access)
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -161,7 +177,8 @@ class TransactionNotificationListener : NotificationListenerService() {
         val capturedEpoch = arrival.epoch
         if(capturedEpoch != app.notifications.captureEpoch) return
         val input = try { arrival.extract(source) }
-        catch (_: Exception) {
+        catch (e: Exception) {
+            CaptureDiagnostics.record(DiagnosticEvent.INTAKE_ERROR, arrival.packageName, source, reason = "EXTRACT_FAILED", error = e)
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_read_failed)
             return
         }
