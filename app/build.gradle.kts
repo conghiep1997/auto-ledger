@@ -74,9 +74,12 @@ android {
             signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
+    }
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
