@@ -39,4 +39,12 @@ class ReleaseBuildContractTest {
         val ktFiles = dir?.listFiles()?.filter { it.extension == "kt" }.orEmpty()
         assertTrue("Duplicate .kt probes found in docs/review-evidence: $ktFiles", ktFiles.isEmpty())
     }
+
+    @Test fun ciWorkflowRunsLintAndManifestDocumentsLauncherQueriesJustification() {
+        val workflow = repoFile(".github/workflows/deploy.yml").readText(Charsets.UTF_8)
+        assertTrue("CI must run lintDebug", workflow.contains("lintDebug"))
+        val manifest = appFile("src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
+        assertTrue("Manifest must document Play policy justification for LAUNCHER queries",
+            manifest.contains("Play policy justification:"))
+    }
 }

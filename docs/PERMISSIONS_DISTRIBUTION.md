@@ -2,6 +2,11 @@
 
 AutoLedger uses NotificationListenerService for automatic transaction capture. It does not declare READ_SMS, RECEIVE_SMS, contacts, location, accessibility or INTERNET permissions. POST_NOTIFICATIONS is optional for reminders, USE_BIOMETRIC supports app unlock, and RECEIVE_BOOT_COMPLETED restores reminders. AndroidX also contributes the app-private DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION.
 
+## Package visibility (`<queries>`) & SDK floors
+
+- **Play policy justification for `<queries>` (`ACTION_MAIN` + `CATEGORY_LAUNCHER`):** AutoLedger lets users opt-in specific installed banking, e-wallet, and shopping apps as notification capture sources in `SourceAppPicker` / `InstalledSourceApps.kt`. Package visibility is scoped strictly to launchable user apps via `<queries>` and never requests `QUERY_ALL_PACKAGES`.
+- **Platform SDK floors (`minSdk = 33`, `targetSdk = 37`, `compileSdk = 37`):** `minSdk 33` (Android 13) is intentional so the app uses the platform `LocaleManager` per-app language API and runtime `POST_NOTIFICATIONS` permission without legacy backport shims, while `targetSdk 37` maintains 16 KB ELF/ZIP native library alignment for SQLCipher and current Play Console target requirements.
+
 Android grants notification access with a broad scope. AutoLedger filters the selected source package before extracting text, including callbacks buffered during configuration startup. The bounded startup buffer retains the system notification reference and original arrival timestamp without extracting its content. Selected callbacks can still be processed if the notification disappears before configuration loads. Existing OTP filtering, encrypted intake, parser decisions, accounting and matching remain in place. This package filter is application logic, not an Android permission restricted to banks.
 
 Play Protect installation blocking and Android restricted-settings blocking are separate system protections. Removing SMS permissions cannot solve them: no SMS permissions were present. A sideloaded app declaring NotificationListenerService may be blocked in supported markets. There is no app-controlled manifest setting that guarantees approval while retaining notification capture. Do not disable Play Protect, disguise permissions, change installer identity or downgrade the target SDK to work around this.
