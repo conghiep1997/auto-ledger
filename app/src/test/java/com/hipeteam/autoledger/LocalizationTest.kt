@@ -50,4 +50,18 @@ class LocalizationTest {
                 argument.findAll(en.getValue(key)).map { it.value }.sorted().toList())
         }
     }
+
+    @Test @Config(qualifiers = "en") fun notificationRepositoryErrorsRespectEnglishLocale() = kotlinx.coroutines.runBlocking {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.hipeteam.autoledger.data.db.AutoLedgerDatabase::class.java).build()
+        try {
+            val repo = com.hipeteam.autoledger.data.repository.NotificationRepository(db)
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                kotlinx.coroutines.runBlocking { repo.rawDetail(999L) }
+            }
+            assertEquals("The notification has been deleted.", error.message)
+        } finally {
+            db.close()
+        }
+    }
 }

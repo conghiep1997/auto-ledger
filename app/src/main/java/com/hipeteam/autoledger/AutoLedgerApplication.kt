@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.collect
 
 open class AutoLedgerApplication : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val captureStatus = MutableStateFlow("Chưa kết nối dịch vụ thông báo")
+    val captureStatus = MutableStateFlow("")
     val captureConnected = MutableStateFlow(false)
     val captureWaiting = MutableStateFlow(0)
     val captureQuarantined = MutableStateFlow(0)
@@ -42,6 +42,7 @@ open class AutoLedgerApplication : Application() {
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-export-") && it.name.endsWith(".csv") }?.forEach { it.delete() }
         cacheDir.listFiles()?.filter { it.name.startsWith("ledger-backup-") && it.name.endsWith(".albk") }?.forEach { it.delete() }
         com.hipeteam.autoledger.i18n.AppText.initialize(this)
+        if (captureStatus.value.isEmpty()) captureStatus.value = getString(R.string.status_not_connected)
         database.invalidationTracker.addObserver(object : androidx.room.InvalidationTracker.Observer("transactions", "budgets") {
             override fun onInvalidated(tables: Set<String>) {
                 com.hipeteam.autoledger.widget.AutoLedgerWidgetProvider.updateAll(this@AutoLedgerApplication)
@@ -59,7 +60,7 @@ open class AutoLedgerApplication : Application() {
         captureWaiting.value = captureInbox.pending().size
         captureQuarantined.value = captureInbox.quarantined().size
         appScope.launch { try { restoreRecovery.await(); database.ledgerDao().seedCategories(com.hipeteam.autoledger.data.db.DefaultCategories.values); recoverCapturedNotifications() } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            captureStatus.value = "Không thể xử lý dữ liệu đã lưu. Kiểm tra dung lượng và thử lại."
+            captureStatus.value = getString(R.string.status_resume_failed)
         } }
     }
 }

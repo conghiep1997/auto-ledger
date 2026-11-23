@@ -65,7 +65,9 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     val rawPreviews = dao.rawPreviews(null,null,100,0)
     val momoPreviews = dao.rawPreviews(null,com.hipeteam.autoledger.source.MoMoSource.PACKAGE_NAME,100,0)
     fun reviewPreviews(dismissed: Boolean,page: Int) = dao.rawPreviews(if(dismissed) "DISMISSED" else "OPEN",null,50,page.coerceIn(0,1000000)*50)
-    suspend fun rawDetail(id: Long) = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa." }
+    suspend fun rawDetail(id: Long) = requireNotNull(dao.raw(id)) {
+        com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_raw_deleted, "The notification has been deleted.")
+    }
     val transactions = dao.observeTransactions(RECENT_TRANSACTION_LIMIT)
     val totals = dao.observeTotals().map<List<com.hipeteam.autoledger.transaction.model.TypeTotal>, AccountingTotals?> {
         AccountingTotals.fromTotals(it)
@@ -87,7 +89,9 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
     }
     fun reviewNotifications(dismissed: Boolean, page: Int) = dao.reviewNotifications(if(dismissed) "DISMISSED" else "OPEN",page.coerceIn(0,1000000)*50)
     suspend fun reviewDetail(id: Long): NotificationReview = db.withTransaction {
-        val raw = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa." }
+        val raw = requireNotNull(dao.raw(id)) {
+            com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_raw_deleted, "The notification has been deleted.")
+        }
         NotificationReview(raw,dao.linkedTransaction(id) ?: dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime))
     }
 
@@ -95,14 +99,20 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         ManualEntryValues.validate(entry)
         val orderPackages = extendedSources().filter { it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS }.map { it.packageName }.toSet()
         db.withTransaction {
-            val raw = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa. Đóng và tải lại danh sách." }
+            val raw = requireNotNull(dao.raw(id)) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_raw_deleted_reload, "The notification has been deleted. Close and reload the list.")
+            }
             if(raw.reason == "ORDER_REQUIRES_REVIEW" || raw.packageName in orderPackages) {
                 require(entry.orderPaymentChecked && learnedSource == null) {
                     com.hipeteam.autoledger.i18n.tr(com.hipeteam.autoledger.R.string.order_payment_check)
                 }
             }
-            require(raw.reviewState == "OPEN" && raw.parseStatus != "PARSED" && dao.linkedTransaction(id) == null) { "Thông báo đã được xử lý. Đóng và tải lại danh sách." }
-            require(!raw.groupSummary) { "Đây là thông báo tổng hợp. Hãy chọn từng thông báo giao dịch." }
+            require(raw.reviewState == "OPEN" && raw.parseStatus != "PARSED" && dao.linkedTransaction(id) == null) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_processed_reload, "The notification has already been processed. Close and reload the list.")
+            }
+            require(!raw.groupSummary) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_group_summary, "This is a summary notification. Choose individual transaction notifications.")
+            }
             learnedSource?.let { source ->
                 source.validate()
                 require(source.packageName == raw.packageName)
@@ -110,8 +120,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
                 require(parsed is ParseResult.Success && parsed.transaction.amount == entry.amount && parsed.transaction.type.name == entry.type)
             }
             val related = dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime)
-            require(related == null) { "Bản cập nhật này đã có giao dịch nhập tay. Mở giao dịch đã ghi nhận để kiểm tra." }
-            require(entry.category.isNullOrEmpty() || dao.category(entry.category)?.enabled == true) { "Danh mục đã bị ẩn. Chọn danh mục khác." }
+            require(related == null) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_manual_revision, "This update already has a manual transaction. Open the recorded transaction to inspect it.")
+            }
+            require(entry.category.isNullOrEmpty() || dao.category(entry.category)?.enabled == true) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_category_hidden, "The category has been hidden. Choose another category.")
+            }
             val now = Instant.now()
             val transaction = com.hipeteam.autoledger.transaction.model.Transaction(
                 source = com.hipeteam.autoledger.source.TransactionSource.valueOf(raw.source),
@@ -149,8 +163,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
 
     suspend fun dismissNotification(id: Long, dismissed: Boolean) = processing.withLock {
         db.withTransaction {
-            val raw = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa." }
-            require(dao.linkedTransaction(id) == null && raw.parseStatus != "PARSED" && raw.reviewState != "CONFIRMED") { "Thông báo đã có giao dịch." }
+            val raw = requireNotNull(dao.raw(id)) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_raw_deleted, "The notification has been deleted.")
+            }
+            require(dao.linkedTransaction(id) == null && raw.parseStatus != "PARSED" && raw.reviewState != "CONFIRMED") {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_has_transaction, "This notification already has a transaction.")
+            }
             val reason = if(!dismissed && raw.reason?.startsWith(USER_REOPENED_REVIEW) != true)
                 USER_REOPENED_REVIEW + raw.reason.orEmpty() else raw.reason
             dao.updateRaw(raw.copy(reviewState = if(dismissed) "DISMISSED" else "OPEN",reason = reason))
@@ -159,10 +177,16 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
 
     suspend fun acknowledgeReview(id: Long) = processing.withLock {
         db.withTransaction {
-            val raw = requireNotNull(dao.raw(id)) { "Thông báo đã được xóa." }
-            require(raw.reviewState == "OPEN") { "Thông báo đã được xử lý." }
+            val raw = requireNotNull(dao.raw(id)) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_raw_deleted, "The notification has been deleted.")
+            }
+            require(raw.reviewState == "OPEN") {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_already_processed, "The notification has already been processed.")
+            }
             val existing = dao.linkedTransaction(id) ?: dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime)
-            require(existing != null) { "Chưa có giao dịch để xác nhận. Hãy nhập thông tin giao dịch." }
+            require(existing != null) {
+                com.hipeteam.autoledger.i18n.trOrFallback(com.hipeteam.autoledger.R.string.error_no_transaction, "No transaction to confirm yet. Enter the transaction details.")
+            }
             dao.linkRaw(TransactionRawLink(id,existing.id))
             dao.updateRaw(raw.copy(reviewState = "CONFIRMED"))
         }

@@ -60,7 +60,7 @@ class TransactionNotificationListener : NotificationListenerService() {
             for (signal in processingSignals) {
                 try { app.restoreRecovery.await(); app.notifications.resumePending() }
                 catch (e: CancellationException) { throw e }
-                catch (_: Exception) { app.captureStatus.value = "Lỗi xử lý dữ liệu; thử xử lý lại trong app" }
+                catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_processing_failed) }
             }
         }
         scope.launch {
@@ -82,7 +82,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { app.captureStatus.value = "Không đọc được cấu hình nguồn thông báo" }
+            catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_settings_failed) }
         }
         scope.launch {
             while (true) {
@@ -99,7 +99,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_CONNECTED)
         connected.value = true
         app.captureConnected.value = true
-        app.captureStatus.value = "Đã kết nối dịch vụ thông báo"
+        app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_connected)
         processingSignals.trySend(Unit)
     }
 
@@ -111,7 +111,7 @@ class TransactionNotificationListener : NotificationListenerService() {
             true
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
-            app.captureStatus.value = "Không đọc được thông báo đang hiển thị"
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_active_failed)
             false
         }
     }
@@ -125,9 +125,9 @@ class TransactionNotificationListener : NotificationListenerService() {
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_DISCONNECTED)
         connected.value = false
         app.captureConnected.value = false
-        app.captureStatus.value = "Dịch vụ bị ngắt; thông báo trong thời gian này có thể bị bỏ lỡ"
+        app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_disconnected)
         try { requestRebind(ComponentName(this, TransactionNotificationListener::class.java)) }
-        catch (_: Exception) { app.captureStatus.value = "Hãy kiểm tra lại quyền truy cập thông báo" }
+        catch (_: Exception) { app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_check_access) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -162,12 +162,12 @@ class TransactionNotificationListener : NotificationListenerService() {
         if(capturedEpoch != app.notifications.captureEpoch) return
         val input = try { arrival.extract(source) }
         catch (_: Exception) {
-            app.captureStatus.value = "Không đọc được thông báo từ nguồn đã chọn"
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_read_failed)
             return
         }
         if (!CapturePolicy.withinLimits(input)) {
             CaptureDiagnostics.record(DiagnosticEvent.NOTIFICATION_SKIPPED,input.packageName,input.source,reason = "CONTENT_LIMIT")
-            app.captureStatus.value = "Thông báo quá dài; không lưu để bảo vệ bộ nhớ. Kiểm tra giao dịch trong ứng dụng nguồn."
+            app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_oversized)
             return
         }
         if (arrival.isRedacted) {
@@ -215,7 +215,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         CaptureDiagnostics.record(DiagnosticEvent.LISTENER_STOPPED)
         connected.value = false
         app.captureConnected.value = false
-        app.captureStatus.value = "Dịch vụ thông báo đã dừng"
+        app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_stopped)
         scope.cancel()
         sourceGate.clear()
         captureQueue.close()

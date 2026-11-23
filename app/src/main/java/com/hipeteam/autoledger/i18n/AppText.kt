@@ -44,6 +44,8 @@ object AppText {
 
 fun tr(@StringRes id: Int,vararg args: Any?): String = AppText.text(id,*args)
 
+internal fun trOrFallback(@StringRes id: Int, fallback: String): String = runCatching { tr(id) }.getOrDefault(fallback)
+
 /** IDs remain stable in Room; user-created names are never translated. */
 fun categoryLabel(category: CategoryEntity): String {
     if(!category.isDefault) return category.name
