@@ -1,0 +1,75 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
+abstract class ExportNamedApk extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getApkDirectory()
+
+    @Internal
+    abstract Property<Object> getArtifactsLoader()
+
+    @OutputFile
+    abstract RegularFileProperty getDestination()
+
+    @TaskAction
+    void export() {
+        def artifacts = artifactsLoader.get().load(apkDirectory.get())
+        if (artifacts == null || artifacts.elements.size() != 1) {
+            throw new IllegalArgumentException("Expected one universal APK")
+        }
+        def target = destination.get().asFile
+        target.parentFile.mkdirs()
+        new File(artifacts.elements.iterator().next().outputFile).withInputStream { input ->
+            target.withOutputStream { output -> output << input }
+        }
+        logger.lifecycle("APK: ${target.absolutePath}")
+    }
+}
+
+def singleArtifactClass = androidComponents.class.classLoader.loadClass("com.android.build.api.artifact.SingleArtifact")
+def apkArtifact = singleArtifactClass.declaredClasses.find { it.simpleName == "APK" }.INSTANCE
+def bundleArtifact = singleArtifactClass.declaredClasses.find { it.simpleName == "BUNDLE" }.INSTANCE
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def buildTypeSuffix = android.buildTypes.getByName(variant.buildType).versionNameSuffix ?: ""
+        def version = variant.outputs.first().versionName.map { name ->
+            buildTypeSuffix.isEmpty() ? name : name.minus(buildTypeSuffix)
+        }
+        def capitalized = variant.name.capitalize()
+        def apkName = version.map { v -> "AutoLedger-v${v}-${variant.buildType}.apk" }
+        variant.outputs.first().outputFileName.set(apkName)
+        def exportApk = tasks.register("export${capitalized}Apk", ExportNamedApk) {
+            apkDirectory.set(variant.artifacts.get(apkArtifact))
+            artifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
+            destination.set(layout.buildDirectory.file(apkName.map { name ->
+                "outputs/distribution/apk/${variant.name}/${name}"
+            }))
+        }
+        tasks.matching { it.name == "assemble${capitalized}" }.configureEach {
+            finalizedBy(exportApk)
+        }
+        if (variant.buildType == "release") {
+            def bundleName = version.map { v -> "AutoLedger-v${v}-release.aab" }.get()
+            def exportBundle = tasks.register("export${capitalized}Bundle", Copy) {
+                from(variant.artifacts.get(bundleArtifact))
+                into(layout.buildDirectory.dir("outputs/distribution/bundle/${variant.name}"))
+                rename { bundleName }
+                doLast { logger.lifecycle("AAB: ${new File(destinationDir, bundleName).absolutePath}") }
+            }
+            tasks.matching { it.name == "bundle${capitalized}" }.configureEach {
+                finalizedBy(exportBundle)
+            }
+        }
+    }
+}

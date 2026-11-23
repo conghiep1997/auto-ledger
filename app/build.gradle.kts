@@ -1,29 +1,5 @@
 import java.io.File
 import java.util.Properties
-import com.android.build.api.artifact.SingleArtifact
-import com.android.build.api.variant.BuiltArtifactsLoader
-
-abstract class ExportNamedApk : DefaultTask() {
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val apkDirectory: DirectoryProperty
-
-    @get:Internal
-    abstract val artifactsLoader: Property<BuiltArtifactsLoader>
-
-    @get:OutputFile
-    abstract val destination: RegularFileProperty
-
-    @TaskAction
-    fun export() {
-        val artifacts = requireNotNull(artifactsLoader.get().load(apkDirectory.get()))
-        require(artifacts.elements.size == 1) { "Expected one universal APK" }
-        val target = destination.get().asFile
-        target.parentFile.mkdirs()
-        File(artifacts.elements.single().outputFile).copyTo(target, overwrite = true)
-        logger.lifecycle("APK: ${target.absolutePath}")
-    }
-}
 
 plugins {
     alias(libs.plugins.ksp)
@@ -113,39 +89,7 @@ tasks.matching { it.name.startsWith("ksp") && (it.name.contains("UnitTest") || i
     enabled = false
 }
 
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        val buildTypeSuffix = android.buildTypes.getByName(requireNotNull(variant.buildType)).versionNameSuffix.orEmpty()
-        val version = variant.outputs.single().versionName.map {
-            if (buildTypeSuffix.isEmpty()) it else it.removeSuffix(buildTypeSuffix)
-        }
-        val capitalized = variant.name.replaceFirstChar { it.uppercaseChar() }
-        val apkName = version.map { "AutoLedger-v$it-${variant.buildType}.apk" }
-        variant.outputs.single().outputFileName.set(apkName)
-        val exportApk = tasks.register<ExportNamedApk>("export${capitalized}Apk") {
-            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
-            artifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
-            destination.set(layout.buildDirectory.file(apkName.map {
-                "outputs/distribution/apk/${variant.name}/$it"
-            }))
-        }
-        tasks.matching { it.name == "assemble$capitalized" }.configureEach {
-            finalizedBy(exportApk)
-        }
-        if (variant.buildType == "release") {
-            val bundleName = version.map { "AutoLedger-v$it-release.aab" }.get()
-            val exportBundle = tasks.register<Copy>("export${capitalized}Bundle") {
-                from(variant.artifacts.get(SingleArtifact.BUNDLE))
-                into(layout.buildDirectory.dir("outputs/distribution/bundle/${variant.name}"))
-                rename { bundleName }
-                doLast { logger.lifecycle("AAB: ${destinationDir.resolve(bundleName).absolutePath}") }
-            }
-            tasks.matching { it.name == "bundle$capitalized" }.configureEach {
-                finalizedBy(exportBundle)
-            }
-        }
-    }
-}
+apply(from = rootProject.file("gradle/distribution-packaging.gradle"))
 
 dependencies {
     implementation(libs.sqlcipher)
