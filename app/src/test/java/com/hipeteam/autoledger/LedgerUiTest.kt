@@ -721,6 +721,33 @@ SO GD: FT263080001"""
         }
     }
 
+    @Test fun transactionEditorMasksAmountAndDescriptionWhenAmountsHidden() {
+        val app = compose.activity.application as AutoLedgerApplication
+        val id = runBlocking {
+            app.database.ledgerDao().seedCategories(DefaultCategories.values)
+            app.settings.setAmountsHidden(true)
+            app.ledger.createManual(
+                java.util.UUID.randomUUID().toString(),
+                com.hipeteam.autoledger.data.repository.ManualEntry("EXPENSE", "DEBIT", 7654321L, "FOOD", "Secret Bonus Note")
+            )
+        }
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java]
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            vm.amountsHidden.value
+        }
+        compose.runOnUiThread { vm.open(id) }
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            vm.detail.value?.transaction?.id == id
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("7.654.321", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("7,654,321", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Secret Bonus Note", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("••••••", substring = true).onFirst().assertExists()
+    }
+
     private fun screenshot(name: String) {
         compose.waitForIdle()
         val file = File("build/reports/ui-screenshots/$name.png")

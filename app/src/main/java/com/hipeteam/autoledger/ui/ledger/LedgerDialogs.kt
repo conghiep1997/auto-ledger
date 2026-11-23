@@ -23,6 +23,7 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
     val categoryState by vm.categoryReadState.collectAsStateWithLifecycle()
     val categories = categoryState.values
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val localizedMessage = message?.let(com.hipeteam.autoledger.i18n.AppText::localizeMessage)
     var type by rememberSaveable(t.id) { mutableStateOf(t.effectiveType()) }
@@ -41,7 +42,8 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
     val recurringLinked = detail.recurringPayment != null
     LedgerTaskDialog(closeEnabled = !busy,onDismissRequest = { if(!busy) vm.closeDetail() },title = { Text(tr(R.string.ui_giao_dich, t.id)) },text = {
         Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${t.source} • ${money(t.amount)}",style = MaterialTheme.typography.titleMedium)
+            val headerAmount = if (hidden) "••••••" else money(t.amount)
+            Text("${t.source} • $headerAmount",style = MaterialTheme.typography.titleMedium)
             if(t.bookingState == "PROVISIONAL") {
                 Text(tr(R.string.trust_provisional_help),color = MaterialTheme.colorScheme.tertiary)
                 if(t.status == "ACTIVE") OutlinedButton(onClick = { vm.confirmProvisional(t.id) },enabled = !busy) { Text(tr(R.string.trust_confirm_payment)) }
@@ -80,17 +82,19 @@ internal fun TransactionEditor(detail: TransactionDetail,vm: LedgerViewModel) {
                     Text(tr(R.string.category_hidden_selected,com.hipeteam.autoledger.i18n.categoryLabel(it)),style = MaterialTheme.typography.bodySmall)
                 }
                 if(categoryState.status == CatalogReadStatus.ERROR) CatalogReadError(vm::retryCatalog)
-                if(!editNote && description.isNotBlank()) Text(description)
+                if(!hidden && !editNote && description.isNotBlank()) Text(description)
                 TextButton(onClick = { editNote = !editNote },enabled = !busy) { Text(tr(R.string.option_edit_note)) }
                 if(editNote) OutlinedTextField(description,{ description = it.take(2000) },label = { Text(tr(R.string.ui_mo_ta)) },modifier = Modifier.fillMaxWidth(),minLines = 2)
                 LabeledCheckbox(tr(R.string.ui_bo_qua_trong_bao_cao),ignored,enabled = !busy && !recurringLinked) { ignored = it }
                 if(t.entryOrigin != "MANUAL" && !recurringLinked) TextButton(onClick = { vm.resetOverrides(t.id) },enabled = !busy) { Text(tr(R.string.ui_khoi_phuc_du_lieu_parser)) }
             }
-            TextButton(onClick = { showRaw = !showRaw; if(showRaw) vm.loadEvidence(t.id) },enabled = !busy) { Text(if(showRaw) tr(R.string.ui_an_thong_bao_goc) else tr(R.string.ui_xem_thong_bao_goc)) }
-            if(showRaw) {
-                if(busy) CircularProgressIndicator()
-                else if(detail.raw.isEmpty()) Text(tr(R.string.ui_thong_bao_goc_a_uoc_xoa))
-                detail.raw.forEach { r -> SelectionContainer { Text(r.rawText,style = MaterialTheme.typography.bodySmall) } }
+            if(!hidden) {
+                TextButton(onClick = { showRaw = !showRaw; if(showRaw) vm.loadEvidence(t.id) },enabled = !busy) { Text(if(showRaw) tr(R.string.ui_an_thong_bao_goc) else tr(R.string.ui_xem_thong_bao_goc)) }
+                if(showRaw) {
+                    if(busy) CircularProgressIndicator()
+                    else if(detail.raw.isEmpty()) Text(tr(R.string.ui_thong_bao_goc_a_uoc_xoa))
+                    detail.raw.forEach { r -> SelectionContainer { Text(r.rawText,style = MaterialTheme.typography.bodySmall) } }
+                }
             }
             if(localizedMessage?.startsWith(tr(R.string.ui_khong_the)) == true) Text(localizedMessage,color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall)
         }
@@ -106,6 +110,7 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
     var secondLabel by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableIntStateOf(0) }
     val zone by vm.zone.collectAsStateWithLifecycle()
+    val hidden by vm.amountsHidden.collectAsStateWithLifecycle()
     LedgerEditDialog(vm,LedgerDialog.TRANSFER,onClose = onClose,
         onSave = { vm.link(first,second) },saveLabel = tr(R.string.ui_xac_nhan_so_huu_ca_hai),
         canSave = first > 0 && second > 0 && first != second,
@@ -133,7 +138,7 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
                     items(state.values.size,key = { state.values[it].id }) { index ->
                         val row = state.values[index]
-                        val label = transferLabel(row,zone)
+                        val label = transferLabel(row,zone,hidden)
                         TextButton(onClick = {
                             if(choosing == 1) { first = row.id; firstLabel = label; second = 0; secondLabel = "" }
                             else { second = row.id; secondLabel = label }
@@ -151,9 +156,12 @@ internal fun ManualTransferDialog(vm: LedgerViewModel,onClose: () -> Unit) {
     }
 }
 
-private fun transferLabel(row: com.hipeteam.autoledger.data.db.TransferChoice,zone: String): String {
+private fun transferLabel(row: com.hipeteam.autoledger.data.db.TransferChoice,zone: String,hidden: Boolean = false): String {
     val date = java.time.Instant.ofEpochMilli(row.transactionTime).atZone(java.time.ZoneId.of(zone))
         .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+    if (hidden) {
+        return "${row.source} • •••••• • $date\n${row.accountIdentifier.orEmpty()} • #${row.id}"
+    }
     return "${row.source} • ${money(row.amount)} • $date\n${row.description.orEmpty()} • ${row.accountIdentifier.orEmpty()} • #${row.id}"
 }
 
