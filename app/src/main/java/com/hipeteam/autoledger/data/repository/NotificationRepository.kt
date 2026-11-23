@@ -37,24 +37,30 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         const val RECENT_TRANSACTION_LIMIT = 200
         private const val MAX_AUTO_ATTEMPTS = 3
         private const val USER_REOPENED_REVIEW = "USER_REOPENED_REVIEW:"
-        private const val ORDER_MATCH_WINDOW_MS = 15_000L
-        private const val ORDER_LATE_MATCH_WINDOW_MS = 5 * 60_000L
     }
     private val dao = db.ledgerDao()
-    private val orderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     init {
-        orderScope.launch {
+        backgroundScope.launch {
             try { dao.hideSalaryIncome(Instant.now().toEpochMilli()) } catch (_: Exception) {}
         }
     }
-    private val orderJobs = java.util.concurrent.ConcurrentHashMap<Long,Job>()
-    private val mutableOrderDecisionFailed = MutableStateFlow(false)
-    val orderDecisionFailed = mutableOrderDecisionFailed.asStateFlow()
     private val processing = Mutex()
     private val intake = Mutex()
     private val recovery = Mutex()
     private val epoch = java.util.concurrent.atomic.AtomicLong(0)
     val captureEpoch: Long get() = epoch.get()
+    private val orderReconciler = OrderReconciler(
+        db = db,
+        dao = dao,
+        processing = processing,
+        captureEpoch = { captureEpoch },
+        extendedSources = extendedSources,
+        hasIdentityConflict = ::hasIdentityConflict,
+        orderDecisionWindowMs = orderDecisionWindowMs,
+        onOrderFailure = onOrderFailure,
+    )
+    val orderDecisionFailed = orderReconciler.orderDecisionFailed
     val raw = dao.observeRaw()
     suspend fun previewTemplate(source: com.hipeteam.autoledger.source.ExtendedSource) = withContext(Dispatchers.IO) {
         dao.templateSamples(source.packageName).map { raw ->
@@ -351,189 +357,12 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         val currentConfiguration = configuration.singleOrNull {
             it.enabled && it.packageName == raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS
         }
-        if(currentConfiguration != null) reconcileOrderNotification(raw.id,currentConfiguration,configuration)
-        committedTransaction?.let { reconcileNearbyOrders(it,configuration) }
-    }
-
-    private enum class OrderMatch { MATCHED, AMBIGUOUS, NO_MATCH, INELIGIBLE }
-
-    /** Links a unique pair; ambiguity must also stop the delayed booking decision. */
-    private suspend fun reconcileOrderNotification(
-        rawId: Long,
-        source: com.hipeteam.autoledger.source.ExtendedSource,
-        configuration: List<com.hipeteam.autoledger.source.ExtendedSource>,
-        windowMs: Long = ORDER_MATCH_WINDOW_MS,
-        scheduleDecision: Boolean = true,
-    ): OrderMatch {
-        val raw = dao.raw(rawId)?.takeIf { it.reviewState == "OPEN" && it.reason == "ORDER_REQUIRES_REVIEW" } ?: return OrderMatch.INELIGIBLE
-        val preview = com.hipeteam.autoledger.parser.GenericNotificationParser.parse(
-            raw.input(),source.copy(purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL,rules = emptyList()))
-            as? ParseResult.Success ?: return OrderMatch.INELIGIBLE
-        val anchor = raw.receivedAt
-        val start = (anchor - windowMs).coerceAtLeast(0L)
-        val end = (anchor + windowMs).coerceAtMost(253402300799999L)
-        val transactions = dao.orderPaymentTransactions(preview.transaction.amount,preview.transaction.currency,
-            preview.transaction.direction.name,start,end).filter { transaction ->
-            transaction.source != "GENERIC" || dao.evidenceRecords(transaction.id).any { evidence ->
-                configuration.any { it.enabled && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL && it.packageName == evidence.packageName }
-            }
-        }
-        if(transactions.size > 1) return OrderMatch.AMBIGUOUS
-        val nearby = dao.nearbyOpenNotifications(start,end)
-        val otherOrderCandidates = nearby.filter { candidate ->
-            val candidateSource = configuration.singleOrNull { it.enabled && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS && it.packageName == candidate.packageName }
-            candidate.id != raw.id && candidateSource != null &&
-                (com.hipeteam.autoledger.parser.GenericNotificationParser.parse(candidate.input(),candidateSource.copy(
-                    purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL,rules = emptyList()))
-                    as? ParseResult.Success)?.transaction?.let {
-                    it.amount == preview.transaction.amount && it.currency == preview.transaction.currency && it.direction == preview.transaction.direction
-                } == true
-        }
-        if(otherOrderCandidates.isNotEmpty()) return OrderMatch.AMBIGUOUS
-        if(transactions.isEmpty()) {
-            if(scheduleDecision) scheduleOrderDecision(rawId)
-            return OrderMatch.NO_MATCH
-        }
-        db.withTransaction {
-            val latest = dao.raw(rawId) ?: return@withTransaction
-            if(latest.reviewState != "OPEN" || latest.reason != "ORDER_REQUIRES_REVIEW" || dao.linkedTransaction(rawId) != null) return@withTransaction
-            dao.linkRaw(TransactionRawLink(rawId,transactions.single().id))
-            dao.updateRaw(latest.copy(reviewState = "CONFIRMED",reason =
-                if(windowMs == ORDER_MATCH_WINDOW_MS) "ORDER_MATCHED_BANK" else "ORDER_MATCHED_LATE_BANK"))
-        }
-        if(scheduleDecision) orderJobs.remove(rawId)?.cancel()
-        return OrderMatch.MATCHED
-    }
-
-    private fun scheduleOrderDecision(rawId: Long) {
-        val decisionEpoch = captureEpoch
-        val job = orderScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val raw = dao.raw(rawId) ?: return@launch
-                val remaining = (raw.receivedAt + orderDecisionWindowMs - System.currentTimeMillis()).coerceAtLeast(0L)
-                if(remaining > 0) delay(remaining)
-                processing.withLock {
-                    if(decisionEpoch != captureEpoch) return@withLock
-                    val current = dao.raw(rawId)?.takeIf { it.reviewState == "OPEN" && it.reason == "ORDER_REQUIRES_REVIEW" } ?: return@withLock
-                    val configuration = extendedSources()
-                    val activeSource = configuration.singleOrNull { it.enabled && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS && it.packageName == current.packageName }
-                        ?: return@withLock
-                    if(reconcileOrderNotification(rawId,activeSource,configuration,
-                        windowMs = ORDER_LATE_MATCH_WINDOW_MS,scheduleDecision = false) != OrderMatch.NO_MATCH) return@withLock
-                    val latest = dao.raw(rawId)?.takeIf { it.reviewState == "OPEN" && it.reason == "ORDER_REQUIRES_REVIEW" } ?: return@withLock
-                    val preview = com.hipeteam.autoledger.parser.GenericNotificationParser.parse(
-                        latest.input(),activeSource.copy(purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL,rules = emptyList())) as? ParseResult.Success
-                        ?: return@withLock
-                    db.withTransaction {
-                        val stillOpen = dao.raw(rawId)?.takeIf { it.reviewState == "OPEN" && it.reason == "ORDER_REQUIRES_REVIEW" }
-                            ?: return@withTransaction
-                        if(dao.linkedTransaction(rawId) != null) return@withTransaction
-                        val input = stillOpen.input()
-                        val identity = TransactionFingerprint.transaction(preview.transaction,input)
-                        val existing = dao.byIdentity(identity)
-                        val transaction = TransactionEntity.from(preview.transaction,existing?.identity ?: identity).copy(
-                            id = existing?.id ?: 0,sourcePackage = stillOpen.packageName,
-                            typeOverride = existing?.typeOverride,categoryOverride = existing?.categoryOverride,
-                            descriptionOverride = existing?.descriptionOverride,status = existing?.status ?: "ACTIVE",
-                            bookingState = existing?.bookingState ?: "PROVISIONAL",
-                            createdAt = existing?.createdAt ?: System.currentTimeMillis())
-                        if(hasIdentityConflict(dao.linkedTransaction(rawId),existing,transaction)) return@withTransaction
-                        val transactionId = if(existing == null) dao.insertTransaction(transaction) else {
-                            dao.updateTransaction(transaction.copy(updatedAt = System.currentTimeMillis())); existing.id
-                        }
-                        dao.linkRaw(TransactionRawLink(rawId,transactionId))
-                        dao.updateRaw(stillOpen.copy(reviewState = "CONFIRMED",parseStatus = "PARSED",reason = "ORDER_AUTO_RECORDED"))
-                    }
-                }
-            } catch(e: CancellationException) { throw e }
-            catch(e: Exception) {
-                // Keep the open Room record so recovery can retry the decision.
-                orderJobs.remove(rawId,kotlinx.coroutines.currentCoroutineContext()[Job])
-                mutableOrderDecisionFailed.value = true
-                CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR,error = e)
-                onOrderFailure(e)
-            }
-        }
-        if(orderJobs.putIfAbsent(rawId,job) == null) {
-            job.invokeOnCompletion { orderJobs.remove(rawId,job) }
-            job.start()
-        } else job.cancel()
+        if(currentConfiguration != null) orderReconciler.reconcileOrderNotification(raw.id,currentConfiguration,configuration)
+        committedTransaction?.let { orderReconciler.reconcileNearbyOrders(it,configuration) }
     }
 
     /** Called under processing so no new decision can register during invalidation. */
-    private fun cancelOrderDecisions() {
-        orderJobs.values.forEach { it.cancel() }
-        orderJobs.clear()
-        mutableOrderDecisionFailed.value = false
-    }
-
-    private suspend fun reconcileNearbyOrders(transaction: TransactionEntity,configuration: List<com.hipeteam.autoledger.source.ExtendedSource>) {
-        if(transaction.source !in setOf("TPBANK","VIB","MOMO","GENERIC") || transaction.entryOrigin != "PARSER") return
-        val anchor = transaction.transactionTime
-        val start = (anchor - ORDER_MATCH_WINDOW_MS).coerceAtLeast(0L)
-        val end = (anchor + ORDER_MATCH_WINDOW_MS).coerceAtMost(253402300799999L)
-        dao.nearbyOpenNotifications(start,end).forEach { raw ->
-            val source = configuration.singleOrNull {
-                it.enabled && it.packageName == raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS
-            } ?: return@forEach
-            reconcileOrderNotification(raw.id,source,configuration)
-        }
-        reconcileLateAutoRecordedOrders(transaction,configuration)
-    }
-
-    /** Replaces a provisional order-only row when matching bank evidence arrives after auto-booking. */
-    private suspend fun reconcileLateAutoRecordedOrders(
-        bankTransaction: TransactionEntity,
-        configuration: List<com.hipeteam.autoledger.source.ExtendedSource>,
-    ) {
-        val start = (bankTransaction.transactionTime - ORDER_LATE_MATCH_WINDOW_MS).coerceAtLeast(0L)
-        val end = (bankTransaction.transactionTime + ORDER_LATE_MATCH_WINDOW_MS).coerceAtMost(253402300799999L)
-        val candidates = dao.autoRecordedOrderTransactions(bankTransaction.amount,bankTransaction.currency,
-            bankTransaction.direction,start,end).filter { orderTransaction ->
-            dao.evidence(orderTransaction.id).any { link ->
-                val orderRaw = dao.raw(link.rawId)
-                orderRaw?.reason == "ORDER_AUTO_RECORDED" && configuration.any {
-                    it.enabled && it.packageName == orderRaw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS
-                }
-            }
-        }
-        if(candidates.size != 1 || candidates.single().id == bankTransaction.id) return
-        // An unbooked order is also a possible owner of this payment. Do not delete
-        // a provisional row until the pair is unique across both order states.
-        val competingOpenOrder = dao.nearbyOpenNotifications(start,end).any { raw ->
-            if(raw.reason != "ORDER_REQUIRES_REVIEW") return@any false
-            val source = configuration.singleOrNull {
-                it.enabled && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS && it.packageName == raw.packageName
-            } ?: return@any false
-            val preview = com.hipeteam.autoledger.parser.GenericNotificationParser.parse(raw.input(),source.copy(
-                purpose = com.hipeteam.autoledger.source.SourcePurpose.FINANCIAL,rules = emptyList())) as? ParseResult.Success
-                ?: return@any false
-            preview.transaction.amount == bankTransaction.amount && preview.transaction.currency == bankTransaction.currency &&
-                preview.transaction.direction.name == bankTransaction.direction
-        }
-        if(competingOpenOrder) return
-        val orderTransaction = candidates.single()
-        val orderEvidence = dao.evidence(orderTransaction.id)
-        if(orderEvidence.size != 1) return
-        val orderRaw = dao.raw(orderEvidence.single().rawId)
-            ?.takeIf { it.reviewState == "CONFIRMED" && it.reason == "ORDER_AUTO_RECORDED" }
-            ?: return
-        db.withTransaction {
-            val latestBank = dao.transaction(bankTransaction.id)?.takeIf { it.status == "ACTIVE" } ?: return@withTransaction
-            if(dao.membership(latestBank.id) != null || dao.evidenceRecords(latestBank.id).any {
-                it.reason in setOf("ORDER_MATCHED_BANK","ORDER_MATCHED_LATE_BANK")
-            }) return@withTransaction
-            val latestOrder = dao.transaction(orderTransaction.id) ?: return@withTransaction
-            if(latestOrder.entryOrigin != "PARSER" || latestOrder.status != "ACTIVE" || dao.paymentOccurrence(latestOrder.id) != null || latestOrder.typeOverride != null ||
-                latestOrder.categoryOverride != null || latestOrder.descriptionOverride != null || dao.membership(latestOrder.id) != null ||
-                dao.evidence(latestOrder.id).singleOrNull()?.rawId != orderRaw.id) return@withTransaction
-            val latestRaw = dao.raw(orderRaw.id)?.takeIf { it.reason == "ORDER_AUTO_RECORDED" && dao.linkedTransaction(it.id)?.id == latestOrder.id }
-                ?: return@withTransaction
-            dao.linkRaw(TransactionRawLink(latestRaw.id,latestBank.id))
-            dao.updateRaw(latestRaw.copy(reason = "ORDER_MATCHED_LATE_BANK"))
-            dao.deleteTransaction(latestOrder)
-        }
-    }
+    private fun cancelOrderDecisions() = orderReconciler.cancelOrderDecisions()
 
     private suspend fun hasIdentityConflict(
         linked: TransactionEntity?,
@@ -564,22 +393,7 @@ class NotificationRepository(private val db: AutoLedgerDatabase, private val reg
         }
         refreshKnownVibBookings()
         dismissNonMonetaryReviews()
-        processing.withLock {
-            val configuration = extendedSources()
-            dao.openOrderNotifications().forEach { raw ->
-                val source = configuration.singleOrNull { it.enabled && it.packageName == raw.packageName && it.purpose == com.hipeteam.autoledger.source.SourcePurpose.ORDERS }
-                    ?: return@forEach
-                if(raw.reason?.startsWith(USER_REOPENED_REVIEW) != true &&
-                    !com.hipeteam.autoledger.notification.OrderNotificationPolicy.isRelevant(raw.input()) &&
-                    dao.linkedTransaction(raw.id) == null &&
-                    dao.manualLineage(raw.packageName,raw.notificationKey,raw.postTime) == null) {
-                    dao.updateRaw(raw.copy(reviewState = "DISMISSED",parseStatus = "UNSUPPORTED",reason = "ORDER_NO_MONEY_EVIDENCE"))
-                    return@forEach
-                }
-                reconcileOrderNotification(raw.id,source,configuration)
-            }
-            mutableOrderDecisionFailed.value = false
-        }
+        orderReconciler.resumeOpenOrderNotifications(USER_REOPENED_REVIEW)
     }
 
     /** Remove historical noise from review while retaining raw evidence and user decisions. */
