@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class CaptureRescan {
     private val pending = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
+    val hasPending: Boolean get() = pending.get()
 
     fun request() { pending.set(true) }
 

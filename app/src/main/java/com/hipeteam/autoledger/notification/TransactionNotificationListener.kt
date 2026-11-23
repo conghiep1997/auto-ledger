@@ -32,6 +32,7 @@ class TransactionNotificationListener : NotificationListenerService() {
     // Only wake-up signals are coalesced; captured inputs are retained in the encrypted inbox.
     private val processingSignals = Channel<Unit>(Channel.CONFLATED)
     private lateinit var captureQueue: CaptureQueue<Pair<String,Long>>
+    private lateinit var idleMonitor: CaptureIdleMonitor
     private val scheduled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private fun schedule(id: String, epoch: Long = app.notifications.captureEpoch) {
@@ -50,12 +51,26 @@ class TransactionNotificationListener : NotificationListenerService() {
         captureQueue = CaptureQueue(scope,onFailure = {
             CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR,error = it)
             app.captureStatus.value = com.hipeteam.autoledger.i18n.tr(com.hipeteam.autoledger.R.string.capture_write_failed)
-        },onItemFailure = { (id,_),_ -> scheduled.remove(id) }) { (id,capturedEpoch) ->
+        },onItemFailure = { (id,_),_ ->
+            scheduled.remove(id)
+            idleMonitor.nudge()
+        }) { (id,capturedEpoch) ->
             if (app.captureRecovery.replay(id,capturedEpoch)) processingSignals.trySend(Unit)
             app.captureWaiting.value = app.captureInbox.pending().size
             scheduled.remove(id)
             retryActiveNotifications()
         }
+        idleMonitor = CaptureIdleMonitor(
+            hasPendingWork = { connected.value && (retryActive.hasPending || app.captureInbox.pending().isNotEmpty()) },
+            onRetry = {
+                try { replayInbox(); retryActiveNotifications() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "IDLE_RETRY_FAILED", error = e)
+                    app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
+                }
+            },
+        )
         scope.launch {
             for (signal in processingSignals) {
                 try { app.restoreRecovery.await(); app.notifications.resumePending() }
@@ -85,6 +100,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                         }
                         retryActive.request()
                         retryActiveNotifications()
+                        idleMonitor.nudge()
                     }
                 }
             } catch (e: CancellationException) { throw e }
@@ -93,17 +109,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                 app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_settings_failed)
             }
         }
-        scope.launch {
-            while (true) {
-                kotlinx.coroutines.delay(30_000)
-                try { replayInbox(); retryActiveNotifications() }
-                catch (e: CancellationException) { throw e }
-                catch (e: Exception) {
-                    CaptureDiagnostics.record(DiagnosticEvent.WORKER_ERROR, reason = "IDLE_RETRY_FAILED", error = e)
-                    app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
-                }
-            }
-        }
+        scope.launch { idleMonitor.run() }
     }
 
     override fun onListenerConnected() {
@@ -113,6 +119,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         app.captureConnected.value = true
         app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.status_connected)
         processingSignals.trySend(Unit)
+        idleMonitor.nudge()
     }
 
     private fun captureActiveNotifications(): Boolean {
@@ -164,6 +171,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         val receivedAt = Instant.now()
         if(!sourceGate.submit(Arrival(sbn.packageName,capturedEpoch,NotificationExtractor.isRedacted(sbn)) { selected -> NotificationExtractor.extract(sbn,selected,receivedAt) },::captureArrival)) {
             retryActive.request()
+            idleMonitor.nudge()
             CaptureDiagnostics.record(DiagnosticEvent.INTAKE_FULL,reason = "STARTUP_BUFFER_FULL")
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
         }
@@ -215,6 +223,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                 input.packageName,input.source)
             if (id == null) {
                 retryActive.request()
+                idleMonitor.nudge()
                 app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.compat_intake_full)
             } else {
                 accepted.remember(identity,capturedEpoch)
@@ -222,6 +231,7 @@ class TransactionNotificationListener : NotificationListenerService() {
             }
         } catch (e: Exception) {
             retryActive.request()
+            idleMonitor.nudge()
             CaptureDiagnostics.record(DiagnosticEvent.INTAKE_ERROR,input.packageName,input.source,error = e)
             app.captureStatus.value = getString(com.hipeteam.autoledger.R.string.capture_write_failed)
         }
@@ -236,6 +246,7 @@ class TransactionNotificationListener : NotificationListenerService() {
         scope.cancel()
         sourceGate.clear()
         captureQueue.close()
+        if (::idleMonitor.isInitialized) idleMonitor.close()
         processingSignals.close()
         super.onDestroy()
     }
