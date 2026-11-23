@@ -33,4 +33,10 @@ class ReleaseBuildContractTest {
         val gitignore = repoFile(".gitignore").readText(Charsets.UTF_8)
         assertTrue(gitignore.lines().any { it.trim() == "/.android-local/" || it.trim() == ".android-local/" })
     }
+
+    @Test fun docsReviewEvidenceContainsNoDuplicateKotlinSources() {
+        val dir = listOf(File("../docs/review-evidence"), File("docs/review-evidence")).firstOrNull { it.exists() }
+        val ktFiles = dir?.listFiles()?.filter { it.extension == "kt" }.orEmpty()
+        assertTrue("Duplicate .kt probes found in docs/review-evidence: $ktFiles", ktFiles.isEmpty())
+    }
 }
