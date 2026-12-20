@@ -86,10 +86,19 @@ class LedgerUiTest {
             androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.ledger.LedgerViewModel::class.java].amountsHidden.value
         }
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.visual_review_action)).performClick()
+        val capture = androidx.lifecycle.ViewModelProvider(compose.activity)[com.hipeteam.autoledger.ui.transactions.IngestionViewModel::class.java]
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            capture.amountsHidden.value && capture.reviewReadState.value.values.any { it.title == title }
+        }
         compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_hidden_preview)))
         compose.onNodeWithText(title).assertDoesNotExist()
         compose.onNodeWithText(preview).assertDoesNotExist()
         compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            compose.onAllNodesWithTag("notification-review-list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("notification-review-list").performScrollToNode(hasText(compose.activity.getString(R.string.review_hidden_preview)))
         compose.onNodeWithText(title).assertDoesNotExist()
         compose.onNodeWithText(preview).assertDoesNotExist()
